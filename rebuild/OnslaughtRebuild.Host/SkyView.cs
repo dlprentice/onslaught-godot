@@ -50,7 +50,7 @@ public static class SkyView
         {
             string name = $@"cubes\cube{number:00}_{Faces[f]}.tga";
             ImageTexture texture = textures.Get(name) ?? textures.Find(name, 3) ?? throw new InvalidOperationException($"no texture {name}");
-            var st = new SurfaceTool();
+            using var st = new SurfaceTool();
             st.Begin(Mesh.PrimitiveType.Triangles);
             void V(int i)
             {

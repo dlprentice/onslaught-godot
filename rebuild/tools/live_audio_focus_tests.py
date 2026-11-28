@@ -39,6 +39,8 @@ def actual_callers(source):
              "private void FailLive(Exception error)", "private void DisposeLiveAudio()", "private void AdvanceLiveCore()")]
     if "private void CancelLiveAudioStartup()" in source:
         parts.append(method(source, "private void CancelLiveAudioStartup()"))
+    if "private bool _liveAudioTeardownFailed;" in source:
+        parts.append("private bool _liveAudioTeardownFailed;")
     for name in ("LiveTerminal", "CanAdvanceLive"):
         found = re.findall(r"private bool " + name + r" => [^;]+;", source)
         if len(found) > 1:
@@ -64,6 +66,7 @@ using OnslaughtRebuild.Parity.Career;
 using LevelSession = Caller.StubSession;
 namespace Caller;
 static class GD { public static void PrintErr(string value) { } }
+static class HostStart { public static string FailureLine(Exception error) => "HOST_START_FAILED: " + error.Message.ReplaceLineEndings(" "); }
 sealed class StubPause { public CareerOptions Options = CareerOptions.Read(new byte[CareerOptions.Size]); }
 sealed class StubSessionInput { public StubPause? PauseMenuHost = new(); }
 sealed class StubSession { public long PresentCount; public int Advances; public StubSessionInput Input = new(); public void AdvanceToNextPresent(){Advances++;PresentCount++;} }
@@ -78,6 +81,9 @@ sealed partial class HostCaller {
  private readonly TreeStub _tree=new();
  sealed class TreeStub { public int QuitCode=-1; public void Quit(int code){QuitCode=code;} }
  private TreeStub GetTree()=>_tree;
+ private bool TakeExitFault(string point)=>false;
+ private static InvalidOperationException ExitFaultError(string point)=>new(point);
+ private void QuitHost(int code)=>_tree.Quit(code);
  public int CoreTailCalls;
  public int QuitCode=>_tree.QuitCode;
  public void BeginStartup(LiveAudioOutputStartup startup){_liveAudioStartup=startup;_liveSession=null;}

@@ -82,17 +82,20 @@ public sealed class TextureLibrary(Func<string, (string Name, byte[] Bytes)> rea
         texture = null;
         if (_records.TryGetValue(name, out (int Format, bool Compressible) r) && Load(name, r.Format, r.Compressible) is { } image)
         {
-            if (image.IsCompressed())
+            using (image)
             {
-                image.Decompress();
-            }
+                if (image.IsCompressed())
+                {
+                    image.Decompress();
+                }
 
-            if (!image.HasMipmaps())
-            {
-                image.GenerateMipmaps();
-            }
+                if (!image.HasMipmaps())
+                {
+                    image.GenerateMipmaps();
+                }
 
-            texture = ImageTexture.CreateFromImage(image);
+                texture = ImageTexture.CreateFromImage(image);
+            }
         }
         else
         {
@@ -131,6 +134,7 @@ public sealed class TextureLibrary(Func<string, (string Name, byte[] Bytes)> rea
             {
                 return image;
             }
+            image.Dispose();
         }
 
         return null;

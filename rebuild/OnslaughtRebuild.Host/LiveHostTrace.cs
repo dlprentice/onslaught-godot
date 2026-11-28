@@ -24,7 +24,7 @@ public sealed class LiveHostTrace : IDisposable
     private int _records;
     private bool _disposed;
 
-    public LiveHostTrace(string path, bool drawing, bool replay)
+    public LiveHostTrace(string path, bool drawing, bool replay, bool silentVirtualVoice = true)
     {
         _writer = new StreamWriter(new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read),
             new UTF8Encoding(false)) { AutoFlush = true };
@@ -35,7 +35,7 @@ public sealed class LiveHostTrace : IDisposable
             level = 100,
             drawing,
             replay,
-            silent_virtual_voice = true,
+            silent_virtual_voice = silentVirtualVoice,
             fixed_present_dt_le = Hex64(unchecked((ulong)BitConverter.DoubleToInt64Bits(PlatformClock.ReplayDt))),
             values = "little-endian bit hex; after core Present and optional host presentation, before next input",
         }));

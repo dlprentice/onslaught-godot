@@ -18,9 +18,10 @@ namespace OnslaughtRebuild.Host;
 /// pose (frame 0, as CMeshPose::Build builds it with no subject); one Godot mesh per retail mesh, placed per thing.
 /// Further texture layers, blend modes, texture animation, skinning and the motion controllers' poses come later.
 /// </summary>
-public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture map)
+public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture map) : IDisposable
 {
     private readonly Dictionary<(MeshData, bool), ArrayMesh?> _built = [];
+    private bool _disposed;
 
     /// <summary>
     /// CState's default render state: the vertex colour is the material's diffuse and ambient (D3DMCS_COLOR1). D3D lights
@@ -333,6 +334,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
             {
                 if (mc.GetPartTransform(part.PartNumber, fraction) is not { } t)
                 {
+                    root.Free();
                     return BuildWhole(thing, mesh);
                 }
 
@@ -436,140 +438,188 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
         var pose = new MeshPose(mesh.NumParts);
         pose.Build(new FVector(0, 0, 0), FMatrix.Identity, mesh.Parts[0], null, 0);
         var surfaces = new Dictionary<string, SurfaceTool>();
-        foreach (MeshPart part in mesh.Parts)
+        try
         {
-            MeshVertexBuffer? vb = part.GetMeshDataPart()?.VertexBuffer;
-            if (vb is null || vb.Vertices.Length == 0)
+            foreach (MeshPart part in mesh.Parts)
             {
-                continue;
-            }
-
-            int stride = vb.Stride;
-            bool skinned = stride == 0x30;
-            int primitive = BinaryPrimitives.ReadInt32LittleEndian(vb.Record.AsSpan(0x11c));
-            if (onlyPart >= 0 && part.PartNumber != onlyPart)
-            {
-                continue;
-            }
-
-            // One part alone is built in its own space; the whole mesh in its rest pose.
-            FMatrix partOri = onlyPart >= 0 ? FMatrix.Identity : pose.Orientations[part.PartNumber];
-            FVector partPos = onlyPart >= 0 ? new FVector(0, 0, 0) : pose.Positions[part.PartNumber];
-            int count = vb.Vertices.Length / stride;
-            foreach (MeshVertexBufferPiece piece in vb.Pieces)
-            {
-                int slot = piece.TextureIndices[0];
-                string texture = slot >= 0 && slot < mesh.Textures.Count ? mesh.Textures[slot].TextureName : "";
-                if (!surfaces.TryGetValue(texture, out SurfaceTool? st))
+                MeshVertexBuffer? vb = part.GetMeshDataPart()?.VertexBuffer;
+                if (vb is null || vb.Vertices.Length == 0)
                 {
-                    st = new SurfaceTool();
-                    st.Begin(Mesh.PrimitiveType.Triangles);
-                    surfaces[texture] = st;
+                    continue;
                 }
 
-                void Corner(int v)
+                int stride = vb.Stride;
+                bool skinned = stride == 0x30;
+                int primitive = BinaryPrimitives.ReadInt32LittleEndian(vb.Record.AsSpan(0x11c));
+                if (onlyPart >= 0 && part.PartNumber != onlyPart)
                 {
-                    ReadOnlySpan<byte> r = vb.Vertices.AsSpan(v * stride, stride);
-                    var local = new FVector(BinaryPrimitives.ReadSingleLittleEndian(r), BinaryPrimitives.ReadSingleLittleEndian(r[4..]),
-                        BinaryPrimitives.ReadSingleLittleEndian(r[8..]));
-                    uint diffuse = BinaryPrimitives.ReadUInt32LittleEndian(r[(skinned ? 0x24 : 0x18)..]);
-                    ReadOnlySpan<byte> nr = r[(skinned ? 0x18 : 0x0c)..];
-                    var normal = new FVector(BinaryPrimitives.ReadSingleLittleEndian(nr), BinaryPrimitives.ReadSingleLittleEndian(nr[4..]),
-                        BinaryPrimitives.ReadSingleLittleEndian(nr[8..]));
-                    st.SetNormal(Host.ToGodot(partOri.Transform(normal)));
-                    int uv = skinned ? 0x28 : 0x1c;
-                    st.SetColor(new Color(((diffuse >> 16) & 255) / 255f, ((diffuse >> 8) & 255) / 255f, (diffuse & 255) / 255f,
-                        (diffuse >> 24) / 255f));
-                    st.SetUV(new Vector2(BinaryPrimitives.ReadSingleLittleEndian(r[uv..]), BinaryPrimitives.ReadSingleLittleEndian(r[(uv + 4)..])));
-                    st.AddVertex(Host.ToGodot(partOri.Transform(local) + partPos));
+                    continue;
                 }
 
-                ushort[] ix = piece.Indices;
-                for (int k = 0; k < piece.NumPrimitives; k++)
+                // One part alone is built in its own space; the whole mesh in its rest pose.
+                FMatrix partOri = onlyPart >= 0 ? FMatrix.Identity : pose.Orientations[part.PartNumber];
+                FVector partPos = onlyPart >= 0 ? new FVector(0, 0, 0) : pose.Positions[part.PartNumber];
+                int count = vb.Vertices.Length / stride;
+                foreach (MeshVertexBufferPiece piece in vb.Pieces)
                 {
-                    (int a, int b, int c) = primitive == 4
-                        ? (k & 1) == 0 ? (ix[k], ix[k + 1], ix[k + 2]) : (ix[k + 1], ix[k], ix[k + 2])
-                        : (ix[3 * k], ix[(3 * k) + 1], ix[(3 * k) + 2]);
-                    if (a >= count || b >= count || c >= count || a == b || b == c || a == c)
+                    int slot = piece.TextureIndices[0];
+                    string texture = slot >= 0 && slot < mesh.Textures.Count ? mesh.Textures[slot].TextureName : "";
+                    if (!surfaces.TryGetValue(texture, out SurfaceTool? st))
                     {
-                        continue;
+                        st = new SurfaceTool();
+                        st.Begin(Mesh.PrimitiveType.Triangles);
+                        surfaces[texture] = st;
                     }
 
-                    // The mirror into Godot's frame reverses the winding: drawn a, c, b.
-                    Corner(a);
-                    Corner(c);
-                    Corner(b);
+                    void Corner(int v)
+                    {
+                        ReadOnlySpan<byte> r = vb.Vertices.AsSpan(v * stride, stride);
+                        var local = new FVector(BinaryPrimitives.ReadSingleLittleEndian(r), BinaryPrimitives.ReadSingleLittleEndian(r[4..]),
+                            BinaryPrimitives.ReadSingleLittleEndian(r[8..]));
+                        uint diffuse = BinaryPrimitives.ReadUInt32LittleEndian(r[(skinned ? 0x24 : 0x18)..]);
+                        ReadOnlySpan<byte> nr = r[(skinned ? 0x18 : 0x0c)..];
+                        var normal = new FVector(BinaryPrimitives.ReadSingleLittleEndian(nr), BinaryPrimitives.ReadSingleLittleEndian(nr[4..]),
+                            BinaryPrimitives.ReadSingleLittleEndian(nr[8..]));
+                        st.SetNormal(Host.ToGodot(partOri.Transform(normal)));
+                        int uv = skinned ? 0x28 : 0x1c;
+                        st.SetColor(new Color(((diffuse >> 16) & 255) / 255f, ((diffuse >> 8) & 255) / 255f, (diffuse & 255) / 255f,
+                            (diffuse >> 24) / 255f));
+                        st.SetUV(new Vector2(BinaryPrimitives.ReadSingleLittleEndian(r[uv..]), BinaryPrimitives.ReadSingleLittleEndian(r[(uv + 4)..])));
+                        st.AddVertex(Host.ToGodot(partOri.Transform(local) + partPos));
+                    }
+
+                    ushort[] ix = piece.Indices;
+                    for (int k = 0; k < piece.NumPrimitives; k++)
+                    {
+                        (int a, int b, int c) = primitive == 4
+                            ? (k & 1) == 0 ? (ix[k], ix[k + 1], ix[k + 2]) : (ix[k + 1], ix[k], ix[k + 2])
+                            : (ix[3 * k], ix[(3 * k) + 1], ix[(3 * k) + 2]);
+                        if (a >= count || b >= count || c >= count || a == b || b == c || a == c)
+                        {
+                            continue;
+                        }
+
+                        // The mirror into Godot's frame reverses the winding: drawn a, c, b.
+                        Corner(a);
+                        Corner(c);
+                        Corner(b);
+                    }
                 }
             }
-        }
 
-        var result = new ArrayMesh();
-        _shader ??= new Shader { Code = Shader };
-        static Vector3 Bytes(uint c, float scale) => new Vector3((c >> 16) & 255, (c >> 8) & 255, c & 255) * scale;
-        (float sx, float sy, float sz) = map.SunPos;
-        Vector3 sunDir = Host.ToGodot(new FVector(-sx, -sy, -sz)).Normalized();
-        if (System.Environment.GetEnvironmentVariable("HOST_FLIP_SUN") == "1")
+            var result = new ArrayMesh();
+            _shader ??= new Shader { Code = Shader };
+            static Vector3 Bytes(uint c, float scale) => new Vector3((c >> 16) & 255, (c >> 8) & 255, c & 255) * scale;
+            (float sx, float sy, float sz) = map.SunPos;
+            Vector3 sunDir = Host.ToGodot(new FVector(-sx, -sy, -sz)).Normalized();
+            if (System.Environment.GetEnvironmentVariable("HOST_FLIP_SUN") == "1")
+            {
+                sunDir = -sunDir; // diagnostic: the opposite light direction
+            }
+            if (!_loggedSun)
+            {
+                _loggedSun = true;
+                GD.Print($"HOST: sun pos ({sx}, {sy}, {sz}), light direction (Godot) {sunDir}; ambient {map.Ambient:x8} sun {map.Sun:x8} anti {map.AntiSun:x8}");
+            }
+            foreach ((string texture, SurfaceTool st) in surfaces)
+            {
+                using Godot.Collections.Array arrays = st.CommitToArrays();
+                if (((Vector3[])arrays[(int)Mesh.ArrayType.Vertex]).Length == 0)
+                {
+                    continue;
+                }
+
+                result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+                ImageTexture? image = texture.Length > 0 ? textures.Get(texture) : null;
+                var material = new ShaderMaterial { Shader = _shader };
+                material.SetShaderParameter("textured", image is not null);
+                // HOST_TEXTURE_ONLY=1 (diagnostic): the texture alone, unlit.
+                material.SetShaderParameter("texture_only", System.Environment.GetEnvironmentVariable("HOST_TEXTURE_ONLY") == "1");
+                // HOST_DEBUG=lit (diagnostic): the vertex lighting alone.
+                material.SetShaderParameter("lit_only", System.Environment.GetEnvironmentVariable("HOST_DEBUG") == "lit");
+                material.SetShaderParameter("debug_view", System.Environment.GetEnvironmentVariable("HOST_DEBUG") switch { "normal" => 1, "colour" => 2, "grey" => 3, _ => 0 });
+                if (image is not null)
+                {
+                    material.SetShaderParameter("albedo", image);
+                }
+
+                if (tree)
+                {
+                    // CRTTree::Render's own lights (RTTree.cpp 004dd960): the sun straight down at a tenth, the anti-sun
+                    // straight up at full strength, and an ambient of three quarters the map's plus a quarter of the sun's
+                    // (green takes the sun's blue quarter, as retail does), each channel byte / 256, packed through * 255.
+                    static float Channel(uint c, int shift) => ((c >> shift) & 255) / 256.0f;
+                    uint amb = map.Ambient;
+                    uint sunColour = map.Sun;
+                    float sr = Channel(sunColour, 16) * 0.25f;
+                    float sb = Channel(sunColour, 0) * 0.25f;
+                    float red = (Channel(amb, 16) * 0.75f) + sr;
+                    float green = (Channel(amb, 8) * 0.75f) + sb;
+                    float blue = (Channel(amb, 0) * 0.75f) + sb;
+                    uint ambient = ((uint)(int)(red * 255.0f) << 16) | ((uint)(int)(green * 255.0f) << 8) | (uint)(int)(blue * 255.0f);
+                    material.SetShaderParameter("ambient", Bytes(ambient, 1 / 255f));
+                    material.SetShaderParameter("sun", Bytes(sunColour, 1 / 256f) * 0.1f);
+                    material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
+                    material.SetShaderParameter("sun_dir", Host.ToGodot(new FVector(0, 0, 1.0f)).Normalized());
+                }
+                else
+                {
+                    material.SetShaderParameter("ambient", Bytes(map.Ambient, 1 / 255f));
+                    material.SetShaderParameter("sun", Bytes(map.Sun, 1 / 256f));
+                    material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
+                    material.SetShaderParameter("sun_dir", sunDir);
+                }
+                material.SetShaderParameter("fog_colour", Bytes(map.Fog, 1 / 255f));
+                material.SetShaderParameter("fog_density", map.FogDensity);
+                result.SurfaceSetMaterial(result.GetSurfaceCount() - 1, material);
+            }
+
+            if (result.GetSurfaceCount() == 0)
+            {
+                result.Dispose();
+                return null;
+            }
+
+            return result;
+        }
+        finally
         {
-            sunDir = -sunDir; // diagnostic: the opposite light direction
+            foreach (SurfaceTool st in surfaces.Values)
+            {
+                st.Dispose();
+            }
         }
-        if (!_loggedSun)
+    }
+
+    /// <summary>Disposes cached meshes, their materials and the shared mesh shader; call after LiveSet and TargetBoxView.</summary>
+    public void Dispose()
+    {
+        if (_disposed)
         {
-            _loggedSun = true;
-            GD.Print($"HOST: sun pos ({sx}, {sy}, {sz}), light direction (Godot) {sunDir}; ambient {map.Ambient:x8} sun {map.Sun:x8} anti {map.AntiSun:x8}");
+            return;
         }
-        foreach ((string texture, SurfaceTool st) in surfaces)
+
+        _disposed = true;
+        static void ReleaseMesh(ArrayMesh? mesh)
         {
-            Godot.Collections.Array arrays = st.CommitToArrays();
-            if (((Vector3[])arrays[(int)Mesh.ArrayType.Vertex]).Length == 0)
+            if (mesh is null)
             {
-                continue;
+                return;
             }
 
-            result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-            ImageTexture? image = texture.Length > 0 ? textures.Get(texture) : null;
-            var material = new ShaderMaterial { Shader = _shader };
-            material.SetShaderParameter("textured", image is not null);
-            // HOST_TEXTURE_ONLY=1 (diagnostic): the texture alone, unlit.
-            material.SetShaderParameter("texture_only", System.Environment.GetEnvironmentVariable("HOST_TEXTURE_ONLY") == "1");
-            // HOST_DEBUG=lit (diagnostic): the vertex lighting alone.
-            material.SetShaderParameter("lit_only", System.Environment.GetEnvironmentVariable("HOST_DEBUG") == "lit");
-            material.SetShaderParameter("debug_view", System.Environment.GetEnvironmentVariable("HOST_DEBUG") switch { "normal" => 1, "colour" => 2, "grey" => 3, _ => 0 });
-            if (image is not null)
+            for (int i = 0; i < mesh.GetSurfaceCount(); i++)
             {
-                material.SetShaderParameter("albedo", image);
+                mesh.SurfaceGetMaterial(i)?.Dispose();
             }
 
-            if (tree)
-            {
-                // CRTTree::Render's own lights (RTTree.cpp 004dd960): the sun straight down at a tenth, the anti-sun
-                // straight up at full strength, and an ambient of three quarters the map's plus a quarter of the sun's
-                // (green takes the sun's blue quarter, as retail does), each channel byte / 256, packed through * 255.
-                static float Channel(uint c, int shift) => ((c >> shift) & 255) / 256.0f;
-                uint amb = map.Ambient;
-                uint sunColour = map.Sun;
-                float sr = Channel(sunColour, 16) * 0.25f;
-                float sb = Channel(sunColour, 0) * 0.25f;
-                float red = (Channel(amb, 16) * 0.75f) + sr;
-                float green = (Channel(amb, 8) * 0.75f) + sb;
-                float blue = (Channel(amb, 0) * 0.75f) + sb;
-                uint ambient = ((uint)(int)(red * 255.0f) << 16) | ((uint)(int)(green * 255.0f) << 8) | (uint)(int)(blue * 255.0f);
-                material.SetShaderParameter("ambient", Bytes(ambient, 1 / 255f));
-                material.SetShaderParameter("sun", Bytes(sunColour, 1 / 256f) * 0.1f);
-                material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
-                material.SetShaderParameter("sun_dir", Host.ToGodot(new FVector(0, 0, 1.0f)).Normalized());
-            }
-            else
-            {
-                material.SetShaderParameter("ambient", Bytes(map.Ambient, 1 / 255f));
-                material.SetShaderParameter("sun", Bytes(map.Sun, 1 / 256f));
-                material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
-                material.SetShaderParameter("sun_dir", sunDir);
-            }
-        material.SetShaderParameter("fog_colour", Bytes(map.Fog, 1 / 255f));
-        material.SetShaderParameter("fog_density", map.FogDensity);
-            result.SurfaceSetMaterial(result.GetSurfaceCount() - 1, material);
+            mesh.Dispose();
         }
 
-        return result.GetSurfaceCount() == 0 ? null : result;
+        foreach (ArrayMesh? built in _built.Values) ReleaseMesh(built);
+        foreach (ArrayMesh? part in _builtParts.Values) ReleaseMesh(part);
+        _built.Clear();
+        _builtParts.Clear();
+        _shader?.Dispose();
+        _shader = null;
     }
 }

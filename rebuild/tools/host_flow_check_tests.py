@@ -93,5 +93,18 @@ class DirectRecursionGuardTests(unittest.TestCase):
                 self.run_host(env)
 
 
+class RouteSelectionTests(unittest.TestCase):
+    def test_default_and_named_route_selection(self):
+        self.assertEqual(host_flow_check.select_routes(None), list(host_flow_check.ROUTES))
+        selected = host_flow_check.select_routes(["fe-r1", "fe-god"])
+        self.assertEqual([route[0] for route in selected], ["fe-r1", "fe-god"])
+
+    def test_empty_and_unknown_only_selections_are_rejected(self):
+        with self.assertRaises(ValueError):
+            host_flow_check.select_routes([])
+        with self.assertRaises(ValueError):
+            host_flow_check.select_routes(["fe-r1", "no-such-route"])
+
+
 if __name__ == "__main__":
     unittest.main()

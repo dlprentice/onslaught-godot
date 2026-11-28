@@ -119,17 +119,36 @@ def run_host(env: dict[str, str], log: Path) -> int:
         return subprocess.run(["godot-headless"], cwd=HOST, env=env, stdout=out, stderr=subprocess.STDOUT).returncode
 
 
+def select_routes(only: list[str] | None):
+    """Return the routes selected by --only, failing on an empty or unknown selection."""
+    if only is None:
+        return list(ROUTES)
+    if not only:
+        raise ValueError("--only requires at least one route name")
+    known = {route[0] for route in ROUTES}
+    unknown = sorted(set(only) - known)
+    if unknown:
+        raise ValueError(f"unknown route(s) in --only: {', '.join(unknown)}")
+    selected = set(only)
+    return [route for route in ROUTES if route[0] in selected]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="a new directory for the traces and logs")
     parser.add_argument("--only", nargs="*", help="route names to run (default: all)")
     args = parser.parse_args()
-    refs = Path(os.environ["ONSLAUGHT_PORT_REFS"])
+    try:
+        routes = select_routes(args.only)
+    except ValueError as error:
+        parser.error(str(error))
+    refs_env = os.environ.get("ONSLAUGHT_PORT_REFS")
+    if not refs_env:
+        raise SystemExit("ONSLAUGHT_PORT_REFS must be set to the port references directory")
+    refs = Path(refs_env)
     args.out.mkdir(parents=True, exist_ok=False)
     failures = []
-    for name, tape, ref_dir, end, saves, full_boot in ROUTES:
-        if args.only and name not in args.only:
-            continue
+    for name, tape, ref_dir, end, saves, full_boot in routes:
         base = {k: v for k, v in os.environ.items() if not k.startswith("HOST_")}
         base.update(HOST_LIVE="flow", HOST_TAPE=str(refs / tape), HOST_END_PRESENT=str(end), HOST_DRAW="0")
         if saves:

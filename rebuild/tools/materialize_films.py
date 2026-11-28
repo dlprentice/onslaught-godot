@@ -78,7 +78,7 @@ def has_alpha(path: Path) -> bool:
     return probe.stdout.strip().startswith("yuva")
 
 
-def materialize(src: Path, archive: Path, sound: Path) -> dict:
+def materialize(src: Path, archive: Path, sound: Path, *, out_root: Path | None = None) -> dict:
     head = bink_header(src)
     w, h = head["width"], head["height"]
     alpha = has_alpha(src)
@@ -118,7 +118,28 @@ def materialize(src: Path, archive: Path, sound: Path) -> dict:
     if audio:
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:a:0", "-c:a", "libvorbis", "-q:a", "6",
                         str(sound)], check=True)
-    return {**head, "archive": str(archive), "sound": str(sound) if audio else None, "alpha": alpha}
+    archive_rel = archive.relative_to(out_root).as_posix() if out_root is not None else archive.name
+    sound_rel = sound.relative_to(out_root).as_posix() if out_root is not None else sound.name
+    return {**head, "archive": archive_rel, "sound": sound_rel if audio else None, "alpha": alpha}
+
+
+def select_films(video: Path, only: list[str] | None) -> list[tuple[str, Path]]:
+    """Discover .vid films under data/video and validate any explicit --only selection."""
+    if not video.is_dir():
+        raise SystemExit(f"{video}: video directory not found")
+    discovered = [(src.relative_to(video).with_suffix("").as_posix(), src) for src in sorted(video.rglob("*.vid"))]
+    if not discovered:
+        raise SystemExit(f"{video}: no .vid files found")
+    if only is None:
+        return discovered
+    if not only:
+        raise SystemExit("--only requires at least one film name")
+    available = {name for name, _ in discovered}
+    unknown = sorted(set(only) - available)
+    if unknown:
+        raise SystemExit(f"unknown film name(s) in --only: {', '.join(unknown)}")
+    selected = set(only)
+    return [(name, src) for name, src in discovered if name in selected]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -130,14 +151,10 @@ def main(argv: list[str] | None = None) -> int:
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
             raise SystemExit(f"{tool} not found")
-    video = a.game_dir / "data" / "video"
-    films = sorted(video.rglob("*.vid"))
+    selected = select_films(a.game_dir / "data" / "video", a.only)
     manifest = {}
-    for src in films:
-        name = src.relative_to(video).with_suffix("").as_posix()
-        if a.only and name not in a.only:
-            continue
-        entry = materialize(src, a.out / f"{name}.bfa", a.out / f"{name}.ogg")
+    for name, src in selected:
+        entry = materialize(src, a.out / f"{name}.bfa", a.out / f"{name}.ogg", out_root=a.out)
         manifest[name] = entry
         print(f"{name}: {entry['width']}x{entry['height']}, {entry['frames']} frames at "
               f"{entry['rate_num']}/{entry['rate_den']}{', sound' if entry['sound'] else ''}", flush=True)

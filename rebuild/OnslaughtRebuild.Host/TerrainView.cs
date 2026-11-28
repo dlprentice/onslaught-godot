@@ -66,6 +66,13 @@ public static class TerrainView
 
         public FVector Look { get; private set; }
 
+        public void Reset()
+        {
+            _started = false;
+            LastPos = default;
+            Look = default;
+        }
+
         public void Advance(FVector camPos, FMatrix camOri)
         {
             var p = new FVector(-camPos.X + 4.0f, -camPos.Y + 4.0f, -camPos.Z);
@@ -237,7 +244,7 @@ public static class TerrainView
                 continue;
             }
 
-            var st = new SurfaceTool();
+            using var st = new SurfaceTool();
             st.Begin(Mesh.PrimitiveType.Triangles);
             void V(int x, int y)
             {

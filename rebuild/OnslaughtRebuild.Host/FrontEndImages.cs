@@ -54,7 +54,7 @@ public sealed class FrontEndImages(Func<string, (string Name, byte[] Bytes)> rea
             MemBuffer mb = MemBuffer.FromFile(found.Name, found.Bytes);
             var dds = new byte[mb.Length];
             mb.Read(dds);
-            var image = new Image();
+            using var image = new Image();
             if (image.LoadDdsFromBuffer(dds) != Error.Ok)
             {
                 continue;

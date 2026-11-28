@@ -41,6 +41,7 @@ DENY_ROOTS = (
     "reverse-engineering/ghidra/",
     "game/",
     "ghidra-local/",
+    "local-data/",
     "local-game/",
     "local-ghidra/",
     "local-lab/",
@@ -81,14 +82,21 @@ ALLOW_EXACT = set(ALLOW_EXACT_SHA256)
 
 RETAIL_MATERIALIZED_ROOTS = (
     "rebuild/OnslaughtRebuild.Core/Assets/Level100/",
+    "rebuild/OnslaughtRebuild.Core/Assets/Level110/",
+    "rebuild/OnslaughtRebuild.Core/Assets/Level200/",
+    "rebuild/OnslaughtRebuild.Core/Assets/Level300/",
     "rebuild/OnslaughtRebuild.Godot/Assets/Aquila/",
+    "rebuild/OnslaughtRebuild.Godot/Assets/Frontend/",
     "rebuild/OnslaughtRebuild.Godot/Assets/Hud/",
     "rebuild/OnslaughtRebuild.Godot/Assets/Level100/",
+    "rebuild/OnslaughtRebuild.Godot/Assets/PauseMenu/",
 )
 RETAIL_MATERIALIZED_METADATA = {
     "rebuild/OnslaughtRebuild.Godot/Assets/Aquila/README.md",
+    "rebuild/OnslaughtRebuild.Godot/Assets/Frontend/README.md",
     "rebuild/OnslaughtRebuild.Godot/Assets/Hud/README.md",
     "rebuild/OnslaughtRebuild.Godot/Assets/Level100/README.md",
+    "rebuild/OnslaughtRebuild.Godot/Assets/PauseMenu/README.md",
 }
 
 ALLOW_CDB_SCRIPT_PREFIXES: tuple[str, ...] = ()
@@ -862,6 +870,8 @@ def run_self_test() -> int:
         (root / "media" / "music.ogg").write_bytes(b"not ok")
         (root / "save-attempts").mkdir()
         (root / "save-attempts" / "slot.bes").write_bytes(b"not ok")
+        (root / "local-data").mkdir()
+        (root / "local-data" / "rebuild-env.sh").write_text("export EXAMPLE=1\n", encoding="utf-8")
         (root / "local-rom-input").mkdir()
         (root / "local-rom-input" / "payload.txt").write_text("local-only payload root\n", encoding="utf-8")
         (root / "project-assets").mkdir()
@@ -879,18 +889,23 @@ def run_self_test() -> int:
         (root / "slot.sav").write_bytes(b"not ok")
         materialized_payloads = (
             "rebuild/OnslaughtRebuild.Core/Assets/Level100/retail-chunk.bin",
+            "rebuild/OnslaughtRebuild.Core/Assets/Level110/retail-chunk.bin",
+            "rebuild/OnslaughtRebuild.Core/Assets/Level200/retail-chunk.bin",
+            "rebuild/OnslaughtRebuild.Core/Assets/Level300/retail-chunk.bin",
             "rebuild/OnslaughtRebuild.Godot/Assets/Aquila/retail-model.obj",
+            "rebuild/OnslaughtRebuild.Godot/Assets/Frontend/retail-page.png",
             "rebuild/OnslaughtRebuild.Godot/Assets/Hud/retail-hud.aya",
             "rebuild/OnslaughtRebuild.Godot/Assets/Level100/retail-terrain.bin",
+            "rebuild/OnslaughtRebuild.Godot/Assets/PauseMenu/retail-pause.png",
         )
         for materialized_payload in materialized_payloads:
             target = root / materialized_payload
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b"local retail materialization")
-        (root / "rebuild" / "OnslaughtRebuild.Godot" / "Assets" / "Level100" / "README.md").write_text(
-            "# Materialization owner\n",
-            encoding="utf-8",
-        )
+        for metadata_path in RETAIL_MATERIALIZED_METADATA:
+            target = root / metadata_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("# Materialization owner\n", encoding="utf-8")
         (root / "manual.pdf").write_bytes(b"%PDF-project documentation")
         (root / "screenshot.png").write_bytes(b"\x89PNG\r\n\x1a\nproject screenshot")
         (root / "disguised-note.md").write_bytes(b"\x89PNG\r\n\x1a\nnot ok")
@@ -1021,6 +1036,11 @@ def run_self_test() -> int:
                 print(f"- local retail-materialization output was not rejected: {denied_payload}")
                 print(f"- findings: {findings!r}")
                 return 1
+        if not any(finding.path == "local-data/rebuild-env.sh" and finding.label == "deny-root" for finding in findings):
+            print("Public payload safety self-test: FAIL")
+            print("- local-data root was not rejected")
+            print(f"- findings: {findings!r}")
+            return 1
         allowed_project_files = (
             "project-assets/frame.webp",
             "project-assets/theme.ogg",
@@ -1032,7 +1052,7 @@ def run_self_test() -> int:
             "screenshot.png",
             "manual.html",
             "manual.xml",
-            "rebuild/OnslaughtRebuild.Godot/Assets/Level100/README.md",
+            *sorted(RETAIL_MATERIALIZED_METADATA),
         )
         unexpected_project_findings = [
             finding for finding in findings if finding.path in allowed_project_files

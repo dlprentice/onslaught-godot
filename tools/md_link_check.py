@@ -27,6 +27,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 PUBLIC_CORE_MARKDOWN = (
+    "README.md",
     "README.MD",
     "GOAL.md",
     "PROGRAM.md",
@@ -84,10 +85,12 @@ def include_markdown_path(path: Path) -> bool:
 
 def iter_markdown_files(scope: str = "all") -> List[Path]:
     if scope == "public-core":
-        return sorted(
-            [REPO_ROOT / rel for rel in PUBLIC_CORE_MARKDOWN if (REPO_ROOT / rel).is_file()],
-            key=lambda x: x.as_posix(),
-        )
+        found: List[Path] = []
+        for rel in PUBLIC_CORE_MARKDOWN:
+            candidate = REPO_ROOT / rel
+            if candidate.is_file() and not any(existing.samefile(candidate) for existing in found):
+                found.append(candidate)
+        return sorted(found, key=lambda x: x.as_posix())
 
     try:
         result = subprocess.run(
@@ -159,8 +162,12 @@ def self_test() -> int:
     cases = [("README.MD", True), ("notes.md", True), ("Guide.Md", True), ("page.mdx", False), ("md", False)]
     failures = [name for name, expected in cases if is_markdown_name(name) != expected]
     tracked = [p.relative_to(REPO_ROOT).as_posix() for p in iter_markdown_files("all")]
-    if (REPO_ROOT / "README.MD").is_file() and "README.MD" not in tracked:
-        failures.append("README.MD is not scanned")
+    public_core = [p.relative_to(REPO_ROOT).as_posix() for p in iter_markdown_files("public-core")]
+    if any((REPO_ROOT / name).is_file() for name in ("README.md", "README.MD")):
+        if not any(name in tracked for name in ("README.md", "README.MD")):
+            failures.append("README is not scanned in all scope")
+        if not any(name in public_core for name in ("README.md", "README.MD")):
+            failures.append("README is not scanned in public-core scope")
     print("md_link_check self-test: " + ("PASS" if not failures else f"FAIL {failures}"))
     return 0 if not failures else 1
 

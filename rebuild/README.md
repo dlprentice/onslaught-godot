@@ -1,7 +1,7 @@
 # Onslaught Rebuild
 
 Status: active proof of concept — the Parity core and the Host; the earlier fixed-point rebuild is reference only
-Last updated: 2026-11-21 (updated Toolkit rebuild/ pointer note and public asset-path wording)
+Last updated: 2026-11-27 (documented HOST_FULL_BOOT and HOST_FLIP_SUN in the Host switches and diagnostics)
 Summary: how to build, test and run the Godot/C# rebuild of *Battle Engine Aquila*: its floating-point parity core and the Godot host, and where the earlier fixed-point rebuild, the evidence and the contracts are kept.
 
 The rebuild's goal is startup to exit 1:1 with retail, with level 100 playable to completion. What is measured, and the
@@ -207,6 +207,7 @@ The remaining switches of the whole-game mode (`HOST_LIVE=flow`) and the level-1
 | `HOST_DRAW=0` | does not draw, so a tape runs as fast as it can; requires `HOST_TAPE`, and cannot be combined with `HOST_CAPTURE` |
 | `HOST_END_PRESENT=<n>` | stops the run at Present `n` (in the level-100 mode, at least the starting `HOST_PRESENT`) |
 | `HOST_FLOW_STRAIGHT=1` | runs the whole game straight through on one thread and writes the reference trace the stepped run must equal; requires `HOST_TAPE`, `HOST_END_PRESENT` and `HOST_TRACE` |
+| `HOST_FULL_BOOT=1` | plays the boot films in `HOST_LIVE=flow` (default: skips boot films, as `-skipfmv`) |
 | `HOST_SAVES="NAME=FILE;..."` | adds career saves from the files named to the in-memory memory card |
 | `HOST_SHOT_DIR=<folder>` | where `HOST_SHOTS` writes its pictures; `HOST_SHOTS` requires it |
 | `HOST_SHOT_LAYERS=1` | with `HOST_SHOTS`, also saves the level 2D overlay alone, from Godot and from the software rasterizer |
@@ -238,7 +239,7 @@ ported), and the front end's particle meshes and battle-engine model. The front 
 (main-menu fireworks and the debriefing's goodie glow/sparks) behind the cursor and subject to the page's depth masks.
 The debriefing's animated glow was inspected in the admitted win replay; completed-campaign fireworks still need
 a visible reference comparison. Diagnostics:
-`HOST_TEXTURE_ONLY=1`, `HOST_DEBUG=lit|normal|colour|grey` and `HOST_NO_GRID=1` (the surf alone).
+`HOST_TEXTURE_ONLY=1`, `HOST_DEBUG=lit|normal|colour|grey`, `HOST_FLIP_SUN=1` and `HOST_NO_GRID=1` (the surf alone).
 
 For recorded route playback only, `HOST_REPLAY_SOUND_PROFILE=<file>` admits the same measured sound-pool profile
 used by the tutorial comparison tests. It requires `HOST_TAPE`, the exact admitted profile, one of the two recorded startup-options containers, and the matching English

@@ -54,7 +54,7 @@ public sealed class BattleLineData
         float rangeX = hiX - loX, rangeY = hiY - loY;
 
         // UpdateHeightmap.
-        var height = Image.CreateEmpty(128, 128, false, Image.Format.Rgba8);
+        using var height = Image.CreateEmpty(128, 128, false, Image.Format.Rgba8);
         float scale = rangeX / MapSize.X;
         var pos = new FVector(0, loY - (MapMin.Y * scale), 0);
         for (int y = 0; y < 128; y++)
@@ -83,7 +83,7 @@ public sealed class BattleLineData
         }
 
         // InitMipLevels: the 128 x 1 ramp, A4R4G4B4 0xfc00 / 0xf090 / 0xf00c.
-        var influence = Image.CreateEmpty(128, 1, false, Image.Format.Rgba8);
+        using var influence = Image.CreateEmpty(128, 1, false, Image.Format.Rgba8);
         for (int x = 0; x < 128; x++)
         {
             influence.SetPixel(x, 0, x < 64 ? new Color(12 * 17 / 255f, 0, 0, 1) : x > 64 ? new Color(0, 0, 12 * 17 / 255f, 1) : new Color(0, 9 * 17 / 255f, 0, 1));

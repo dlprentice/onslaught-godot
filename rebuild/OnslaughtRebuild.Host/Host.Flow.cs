@@ -363,7 +363,8 @@ public partial class Host
         }
 
         string path = Path.Combine(_flowShotDir!, $"shot-{present:00000}-{kind}.png");
-        Error error = Image.CreateFromData(FrontEndRaster.Width, FrontEndRaster.Height, false, Image.Format.Rgb8, rgb).SavePng(path);
+        using Image image = Image.CreateFromData(FrontEndRaster.Width, FrontEndRaster.Height, false, Image.Format.Rgb8, rgb);
+        Error error = image.SavePng(path);
         GD.Print($"HOST_SHOT {path} {error}");
     }
 
@@ -425,6 +426,18 @@ public partial class Host
     private void ShowFlowLevel(FlowSnapshot snapshot)
     {
         bool inLevel = snapshot.Segment == FlowSegment.Level;
+        if (inLevel && _flowLevelShown)
+        {
+            // A level retry (LevelSession.Restart) can replace run.Level without emitting an intervening
+            // non-Level Present when the loading screen is throttled; rebuild views for the new session.
+            LevelSession? current = null;
+            _flowRun!.Inspect(run => current = run.Level);
+            if (!ReferenceEquals(_liveSession, current))
+            {
+                FreeFlowLevel(releaseTextures: false);
+            }
+        }
+
         if (inLevel && !_flowLevelShown)
         {
             _flowRun!.Inspect(run =>
@@ -454,7 +467,7 @@ public partial class Host
         }
         else if (!inLevel && _flowLevelShown)
         {
-            FreeFlowLevel();
+            FreeFlowLevel(releaseTextures: true);
             SetFrontEndVisible(true);
             return;
         }
@@ -485,7 +498,7 @@ public partial class Host
     }
 
     /// <summary>Frees the level's views and nodes (as the live host's exit does), leaving the run's session to the run.</summary>
-    private void FreeFlowLevel()
+    private void FreeFlowLevel(bool releaseTextures)
     {
         _liveHud?.Dispose();
         _liveBattleLine?.Dispose();
@@ -494,6 +507,8 @@ public partial class Host
         _liveMeshes?.Dispose();
         _targetBox?.Dispose();
         _targetBox = null;
+        _liveMeshView?.Dispose();
+        _liveMeshView = null;
         _liveWater?.Dispose();
         _liveSurf?.Dispose();
         _liveTerrain?.Dispose();
@@ -506,17 +521,44 @@ public partial class Host
         _liveSurf = null;
         _liveTerrain = null;
         _battleLine = null;
-        _liveImage?.QueueFree();
+        if (_liveImage is not null && GodotObject.IsInstanceValid(_liveImage))
+        {
+            _liveImage.GetParent()?.RemoveChild(_liveImage);
+            _liveImage.Free();
+        }
         _liveImage = null;
-        GetNodeOrNull("LevelOverlayImage")?.Free();
+        if (GetNodeOrNull("LevelOverlayImage") is { } overlayImage)
+        {
+            RemoveChild(overlayImage);
+            overlayImage.Free();
+        }
         _flowOverlay?.Show(new CanvasFrame(0, null, []));
-        _view?.QueueFree();
+        _flowOverlayFrame = null;
+        if (_view is not null && GodotObject.IsInstanceValid(_view))
+        {
+            _view.GetParent()?.RemoveChild(_view);
+            _view.Free();
+        }
         _view = null;
         _liveWorld = null;
         _liveCamera = null;
         _liveSky = null;
         _liveSession = null;
         _liveTextures = null;
+        if (releaseTextures)
+        {
+            _flowLevelTextures?.Release();
+        }
+        _lastHealth = int.MinValue;
+        _lastEnergy = int.MinValue;
+        _ammo.Alpha = 0;
+        _ammo.Target = 0;
+        _landscapeView.Reset();
+        _cloudU = 0;
+        _cloudV = 0;
+        _waterAngle = 0;
+        _waterScroll = 0;
+        _renders = 0;
         _flowLevelShown = false;
     }
 
@@ -558,8 +600,11 @@ public partial class Host
     {
         if (_flowInputWindow is not null)
         {
-            _flowInputWindow.FocusEntered -= FlowFocusEntered;
-            _flowInputWindow.FocusExited -= FlowFocusExited;
+            if (GodotObject.IsInstanceValid(_flowInputWindow))
+            {
+                _flowInputWindow.FocusEntered -= FlowFocusEntered;
+                _flowInputWindow.FocusExited -= FlowFocusExited;
+            }
             _flowInputWindow = null;
         }
         _flowKeyboard?.Stop();

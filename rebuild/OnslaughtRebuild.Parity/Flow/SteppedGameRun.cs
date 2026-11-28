@@ -23,7 +23,9 @@ public sealed class SteppedGameRun : IDisposable
     private Exception? _failure;
     private volatile bool _stopping;
     private volatile bool _parked;
+    private bool _started;
     private bool _finished;
+    private bool _disposed;
 
     private sealed class Stopped : Exception;
 
@@ -67,8 +69,9 @@ public sealed class SteppedGameRun : IDisposable
             return null;
         }
 
-        if (!_thread.IsAlive && _latest is null)
+        if (!_started)
         {
+            _started = true;
             _thread.Start();
         }
         else
@@ -140,11 +143,25 @@ public sealed class SteppedGameRun : IDisposable
     /// <summary>Ends a run that is waiting for its next step (its thread unwinds) and waits for the thread.</summary>
     public void Dispose()
     {
-        if (!_finished && _thread.IsAlive)
+        if (_disposed)
         {
-            _stopping = true;
-            _go.Release();
+            return;
+        }
+
+        _disposed = true;
+        if (_started)
+        {
+            if (!_finished)
+            {
+                _stopping = true;
+                _go.Release();
+            }
+
             _thread.Join();
         }
+
+        _finished = true;
+        _go.Dispose();
+        _presented.Dispose();
     }
 }

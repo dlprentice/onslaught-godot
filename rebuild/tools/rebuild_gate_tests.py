@@ -27,6 +27,13 @@ class RebuildGateReaderTests(unittest.TestCase):
                           "traceHashVerified": True, "finalStateHashVerified": True, "hull": 20000},
                          rebuild_gate.replay_hashes(output))
 
+    def test_selects_known_steps_and_rejects_empty_or_unknown_only(self) -> None:
+        self.assertEqual(rebuild_gate.STEPS, rebuild_gate.select_steps(None))
+        self.assertEqual(("build", "parity"), rebuild_gate.select_steps("parity, build"))
+        for bad in ("", " , ", "typo", "build,typo"):
+            with self.subTest(only=bad), self.assertRaises(ValueError):
+                rebuild_gate.select_steps(bad)
+
 
 if __name__ == "__main__":
     unittest.main()

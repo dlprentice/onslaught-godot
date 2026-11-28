@@ -118,6 +118,9 @@ public sealed class SteppedGameRunTests(ITestOutputHelper output)
         }
 
         Assert.Null(stepped.Failure);
+        stepped.Dispose();
+        stepped.Dispose();
+        Assert.Null(stepped.Step());
         output.WriteLine($"{lines.Count} Presents inspected, {levelReads} in the level");
         Assert.Equal(straight, lines);
         Assert.True(levelReads > 5000, $"only {levelReads} level Presents were inspected");

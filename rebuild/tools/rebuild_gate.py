@@ -56,11 +56,28 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def select_steps(only: str | None) -> tuple[str, ...]:
+    """Resolve --only into ordered gate steps, rejecting empty or unknown names."""
+    if only is None:
+        return STEPS
+    requested = [item.strip() for item in only.split(",") if item.strip()]
+    if not requested:
+        raise ValueError("--only requires at least one step name")
+    unknown = sorted(set(requested) - set(STEPS))
+    if unknown:
+        raise ValueError(f"unknown step(s) in --only: {', '.join(unknown)}")
+    selected = set(requested)
+    return tuple(step for step in STEPS if step in selected)
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", help="comma-separated steps to run")
     args = parser.parse_args(argv)
-    steps = STEPS if not args.only else tuple(step for step in STEPS if step in args.only.split(","))
+    try:
+        steps = select_steps(args.only)
+    except ValueError as error:
+        parser.error(str(error))
     run = ROOT / "local-data/test-runs" / datetime.datetime.now().strftime("rebuild-gate-%Y%m%d-%H%M%S")
     run.mkdir(parents=True)
     env = dict(os.environ, BEA_LOCAL_LAB=os.environ.get(

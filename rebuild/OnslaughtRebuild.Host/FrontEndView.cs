@@ -228,7 +228,7 @@ public sealed class FrontEndView
             indices[q * 6 + 5] = b + 2;
         }
 
-        var arrays = new Godot.Collections.Array();
+        using var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Godot.Mesh.ArrayType.Max);
         arrays[(int)Godot.Mesh.ArrayType.Vertex] = vertices;
         arrays[(int)Godot.Mesh.ArrayType.TexUV] = uvs;
@@ -301,7 +301,8 @@ public sealed class FrontEndView
                 rgba[i * 4 + 3] = (byte)(p >> 24);
             }
 
-            result = ImageTexture.CreateFromImage(Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.Rgba8, rgba));
+            using Image image = Image.CreateFromData(raster.Width, raster.Height, false, Image.Format.Rgba8, rgba);
+            result = ImageTexture.CreateFromImage(image);
             _textures[texture] = result;
         }
 

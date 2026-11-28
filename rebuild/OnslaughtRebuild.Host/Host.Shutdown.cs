@@ -205,6 +205,7 @@ public partial class Host
         ReleaseStep("hud textures", () => _liveHudTextures?.Dispose());
         ReleaseStep("meshes", () => _liveMeshes?.Dispose());
         ReleaseStep("target box", () => _targetBox?.Dispose());
+        ReleaseStep("mesh cache", () => _liveMeshView?.Dispose());
         ReleaseStep("water", () => _liveWater?.Dispose());
         ReleaseStep("surf", () => _liveSurf?.Dispose());
         ReleaseStep("terrain", () => _liveTerrain?.Dispose());
@@ -215,6 +216,7 @@ public partial class Host
         _liveHudTextures = null;
         _liveMeshes = null;
         _targetBox = null;
+        _liveMeshView = null;
         _liveWater = null;
         _liveSurf = null;
         _liveTerrain = null;

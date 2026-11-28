@@ -273,7 +273,7 @@ public partial class Host : Node
         // A few frames for the viewport to render, then the capture.
         if (++_frames == 4)
         {
-            Image image = _view.GetTexture().GetImage();
+            using Image image = _view.GetTexture().GetImage();
             Error error = image.SavePng(_capture);
             GD.Print($"HOST_CAPTURED {_capture} {error}");
             if (error != Error.Ok)

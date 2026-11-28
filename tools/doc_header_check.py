@@ -107,6 +107,7 @@ GOVERNANCE_PATHS = frozenset(
         "GOAL.md",
         "LOCAL_LAB_OVERLAY.md",
         "PROGRAM.md",
+        "README.md",
         "README.MD",
         "SECURITY.md",
         "VALIDATION.md",
@@ -977,6 +978,7 @@ def _self_test() -> int:
 
     # classification
     class_cases = [
+        ("README.md", CLASS_GOVERNANCE),
         ("GOAL.md", CLASS_GOVERNANCE),
         ("PROGRAM.md", CLASS_GOVERNANCE),
         ("rebuild/PROVENANCE.md", CLASS_GOVERNANCE),

@@ -25,6 +25,7 @@ public partial class Host
     private TargetBoxView? _targetBox;
     private Node3D? _liveSky;
     private TerrainLiveView? _liveTerrain;
+    private MeshView? _liveMeshView;
     private MeshView.LiveSet? _liveMeshes;
     private WaterView.LiveView? _liveWater;
     private SurfView.LiveView? _liveSurf;
@@ -137,7 +138,7 @@ public partial class Host
 
         if (HostStart.OutputFile("HOST_TRACE") is { } trace)
         {
-            _liveTrace = new LiveHostTrace(trace, _liveDraw, _liveReplay);
+            _liveTrace = new LiveHostTrace(trace, _liveDraw, _liveReplay, silentVirtualVoice: !_liveAudioEnabled);
         }
 
         while (_liveSession.PresentCount < present && !_liveSession.Ended && _liveStop is null)
@@ -205,10 +206,10 @@ public partial class Host
         });
         _liveCamera = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Width, Near = 0.1f, Far = 20000 };
         _liveWorld.AddChild(_liveCamera);
-        var meshView = new MeshView(textures, terrain);
-        _liveMeshes = meshView.CreateLive(_liveWorld);
+        _liveMeshView = new MeshView(textures, terrain);
+        _liveMeshes = _liveMeshView.CreateLive(_liveWorld);
         Texture2D? white = textures.Get(@"hud\v2\white.tga") ?? textures.Find(@"hud\v2\white.tga", 0);
-        _targetBox = new TargetBoxView(meshView, this, white is null ? new Vector2I(64, 64) : (Vector2I)white.GetSize());
+        _targetBox = new TargetBoxView(_liveMeshView, this, white is null ? new Vector2I(64, 64) : (Vector2I)white.GetSize());
         _liveHudTextures = new HudView.TextureCache();
         if (session.Game.GetCurrentCamera(0) is { } camera)
         {

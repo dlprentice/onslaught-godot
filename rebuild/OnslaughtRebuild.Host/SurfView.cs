@@ -33,6 +33,7 @@ public sealed class SurfView
             return false;
         }
 
+        _strips.Clear();
         c.GetNext();
         int strips = c.ReadInt32();
         var f = new byte[4];
@@ -107,7 +108,7 @@ public sealed class SurfView
             return null;
         }
 
-        var st = new SurfaceTool();
+        using var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         foreach (FVector[] points in _strips)
         {
@@ -149,7 +150,8 @@ public sealed class SurfView
         material.SetShaderParameter("fog_colour", Bytes(terrain.Fog, 1 / 255f));
         material.SetShaderParameter("fog_density", terrain.FogDensity);
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, st.CommitToArrays());
+        using Godot.Collections.Array arrays = st.CommitToArrays();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new MeshInstance3D { Mesh = mesh, Name = "Surf" };
     }
@@ -164,13 +166,17 @@ public sealed class SurfView
 
     public sealed class LiveView : IDisposable
     {
+        private readonly ArrayMesh _mesh;
         private readonly ShaderMaterial _material;
+        private readonly Shader? _shader;
         private bool _disposed;
 
         internal LiveView(MeshInstance3D node)
         {
             Node = node;
-            _material = (ShaderMaterial)node.Mesh!.SurfaceGetMaterial(0);
+            _mesh = (ArrayMesh)node.Mesh!;
+            _material = (ShaderMaterial)_mesh.SurfaceGetMaterial(0);
+            _shader = _material.Shader;
         }
 
         public MeshInstance3D Node { get; }
@@ -189,8 +195,15 @@ public sealed class SurfView
             }
 
             _disposed = true;
-            Node.GetParent()?.RemoveChild(Node);
-            Node.Free();
+            if (GodotObject.IsInstanceValid(Node))
+            {
+                Node.GetParent()?.RemoveChild(Node);
+                Node.Free();
+            }
+
+            _mesh.Dispose();
+            _material.Dispose();
+            _shader?.Dispose();
         }
     }
 

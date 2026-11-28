@@ -66,7 +66,7 @@ public static class WaterView
     {
         string caustic = $@"mixers\caustic{terrain.WaterNumber:00}.tga";
         string reflection = $@"mixers\reflection{terrain.WaterNumber:00}.tga";
-        var st = new SurfaceTool();
+        using var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
         float x = GridStart;
         float y = GridStart;
@@ -127,7 +127,8 @@ public static class WaterView
         material.SetShaderParameter("fog_colour", Bytes(terrain.Fog, 1 / 255f));
         material.SetShaderParameter("fog_density", terrain.FogDensity);
         var mesh = new ArrayMesh();
-        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, st.CommitToArrays());
+        using Godot.Collections.Array arrays = st.CommitToArrays();
+        mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
         return new MeshInstance3D { Mesh = mesh, Name = "Water" };
     }
@@ -145,13 +146,15 @@ public static class WaterView
 
     public sealed class LiveView : IDisposable
     {
+        private readonly ArrayMesh _mesh;
         private readonly ShaderMaterial _material;
         private bool _disposed;
 
         internal LiveView(MeshInstance3D node)
         {
             Node = node;
-            _material = (ShaderMaterial)node.Mesh!.SurfaceGetMaterial(0);
+            _mesh = (ArrayMesh)node.Mesh!;
+            _material = (ShaderMaterial)_mesh.SurfaceGetMaterial(0);
         }
 
         public MeshInstance3D Node { get; }
@@ -174,8 +177,14 @@ public static class WaterView
             }
 
             _disposed = true;
-            Node.GetParent()?.RemoveChild(Node);
-            Node.Free();
+            if (GodotObject.IsInstanceValid(Node))
+            {
+                Node.GetParent()?.RemoveChild(Node);
+                Node.Free();
+            }
+
+            _mesh.Dispose();
+            _material.Dispose();
         }
     }
 
