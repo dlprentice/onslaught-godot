@@ -1,7 +1,7 @@
 # Earlier rebuild (reference only)
 
 Status: reference only — the earlier fixed-point rebuild (`OnslaughtRebuild.Core`, `Client`, `Godot`, `Headless`), kept for the decoders, notes and contract citations it holds; not extended
-Last updated: 2026-11-19 (launcher engine pin moved to Godot 4.8 beta4 .NET)
+Last updated: 2026-11-28 (added host-checks to live Host verification pointers)
 Evidence: SOURCE — the project files, the repository's `.gitignore` and the earlier README text it was moved from; no claim here is a new measurement.
 Summary: what the earlier fixed-point rebuild is, who owns what in it, how its launcher and checks ran, and its state at the old tag archive/godot-rebuild-20260926.
 
@@ -18,7 +18,7 @@ line count it is most of the C# in this repository, and it cannot be built from 
   the game with `rebuild/tools/materialize_retail_assets.py` (`npm run prepare:rebuild-assets`). They are never tracked.
 - `Client`, `Godot` and `Headless` depend on Core, and so do the Core and Client tests.
 - `OnslaughtRebuild.slnx` and `OnslaughtRebuild.Visual.slnx` both include Core (and so depend on its untracked assets). Do not build them from a clean
-  clone; the supported route is `python tools/public_build.py build` and `test`, which build the Host and the Parity project and run a selection of authored tests
+  clone; the supported route is `python tools/public_build.py build`, `test` and `host-checks`, which build the Host and the Parity project, run a selection of authored tests and run the headless Host input checks
   only ([root README](../README.md#building-and-testing)).
 
 The projects stay in the tree because the asset materializer, the first-flight launcher, the static-mesh preview and
@@ -680,7 +680,7 @@ This section verifies the earlier, reference-only rebuild (`OnslaughtRebuild.Cor
 `ref:*` scripts below belong to it and are not part of the contribution gate; `ref:core-tests`, `ref:client-tests` and
 `ref:headless` first run `prepare:rebuild-assets`, which materialises retail data from your own installation of the game. To check the live Parity core and Host, use the
 [contribution gate](../CONTRIBUTING.md#the-gate): `python tools/public_build.py test --filter ...` for the affected authored
-tests, `npm run build`, and the documentation, tools and safety checks. The whole Parity suite (`dotnet test rebuild/OnslaughtRebuild.Parity.Tests`) needs the recorded references, which only a maintainer has; list the checks you could not run in the pull request.
+tests, `npm run build`, `npm run test:host-checks`, and the documentation, tools and safety checks. The whole Parity suite (`dotnet test rebuild/OnslaughtRebuild.Parity.Tests`) needs the recorded references, which only a maintainer has; list the checks you could not run in the pull request.
 
 For the earlier rebuild, on Linux, choose the smallest native command:
 

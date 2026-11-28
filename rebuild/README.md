@@ -1,7 +1,7 @@
 # Onslaught Rebuild
 
 Status: active proof of concept — the Parity core and the Host; the earlier fixed-point rebuild is reference only
-Last updated: 2026-11-28 (documented HOST_CHECKS=input in the Host switches)
+Last updated: 2026-11-28 (documented HOST_CHECKS=input and added test:host-checks to the working-lane verification block)
 Summary: how to build, test and run the Godot/C# rebuild of *Battle Engine Aquila*: its floating-point parity core and the Godot host, and where the earlier fixed-point rebuild, the evidence and the contracts are kept.
 
 The rebuild's goal is startup to exit 1:1 with retail, with level 100 playable to completion. What is measured, and the
@@ -65,7 +65,7 @@ Where to read next:
 - Public source setup and an authored-test example are in the [root README](../README.md#building-and-testing).
   Windows contributors follow its WSL2 route, with the checkout inside the distribution's Linux filesystem;
   enabling WSL or installing a distribution requires the approval of the machine's owner (on your own computer, that is you). Those checks do not establish native Windows acceptance.
-  `python tools/public_build.py setup`, `build` and `test` use a pinned public toolchain inside this checkout and
+  `python tools/public_build.py setup`, `build`, `test` and `host-checks` use a pinned public toolchain inside this checkout and
   require no machine wrapper, private profile or retail inputs. Contributors can prepare changes without the
   maintainer's private reference inputs. The
   [contribution gate](../CONTRIBUTING.md#the-gate) requires a maintainer to validate the proposed commit against those
@@ -96,6 +96,7 @@ export PATH="$DOTNET_ROOT:$PATH"
 dotnet --version                         # the pinned 10.0.402 SDK installed by public setup
 dotnet test rebuild/OnslaughtRebuild.Parity.Tests --logger 'console;verbosity=normal'
 npm run build
+npm run test:host-checks
 npm run -s test:docs && npm run -s test:safety
 ```
 

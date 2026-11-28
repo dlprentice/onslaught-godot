@@ -19,7 +19,9 @@ SPEC.loader.exec_module(host_flow_check)
 
 class DirectRecursionGuardTests(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp(prefix="synthetic-host-flow-"))
+        temporary = tempfile.TemporaryDirectory(prefix="synthetic-host-flow-")
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
         self.host = self.root / "host"
         self.host.mkdir()
         self.bin = self.host / "bin"

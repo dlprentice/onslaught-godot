@@ -12,7 +12,7 @@
 There is no hosted CI. List the exact commands you ran and what they printed (pass, fail, skipped).
 
 - [ ] `python tools/public_build.py test --filter ...` for the affected authored tests (simulation or Host changes)
-- [ ] `npm run build` or `python tools/public_build.py build` (Host changes)
+- [ ] `npm run build` and `npm run test:host-checks` (or `python tools/public_build.py build` and `python tools/public_build.py host-checks`) (Host changes)
 - [ ] `npm run test:docs` (or `python3 tools/md_link_check.py --check-only` and `python3 tools/doc_header_check.py`)
 - [ ] `npm run test:tools` (tool changes)
 - [ ] `npm run test:safety` (new files)

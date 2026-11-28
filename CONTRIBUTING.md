@@ -81,9 +81,9 @@ gate and read no installation or reference path, so they need only the checkout:
 `UnitSoundLifetimeTests`, `UnitWeaponLifetimeTests`, `VirtualKeyboardTests`, `WorldSoundCallerTests`,
 `X87OracleAdmissionTests` and `X87Tests`. `CareerTests`, `DisplayResetTests`, `KeyboardPresetTests`, `LoadPathTests`
 and `ControllerTests` also run without references but read the repository's tracked career save fixture. Every other
-class has at least one test that is gated on game data, recordings, native-port logs or the retail oracle (the
-`GameDataFact`, `RetailDataFact`, `RetailFileFact`, `PortLogFact`, `RetailGoldenFact`, `RetailOracleFact` and
-`X87OracleTheory` attributes) or that reads a reference path itself, and its gated tests report skips on a clean clone.
+class has at least one test that is gated on game data, recordings, native-port logs, occupancy data or the retail oracle (the
+`GameDataFact`, `RetailDataFact`, `RetailFileFact`, `PortLogFact`, `PortOccupancyFact`, `RetailGoldenFact`, `RetailOracleFact`,
+`RetailOracleDumpFact` and `X87OracleTheory` attributes), and its gated tests report skips on a clean clone.
 `BoundedPc24Tests` needs no references either; one of its tests runs only on Linux x64 with glibc
 (`LinuxX64GlibcFact`) and skips elsewhere. The list is a snapshot of the test sources:
 a class can still fail for other reasons, and a new test can change its group, so check the gating attributes in the

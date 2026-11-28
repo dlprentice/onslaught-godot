@@ -368,12 +368,43 @@ def submodule_paths(root: Path) -> list[str]:
     return sorted(paths)
 
 
+def _inspect_submodule(root: Path, submodule_path: str) -> tuple[str | None, str]:
+    full_path = root / submodule_path
+    if not full_path.is_dir():
+        return "deny-missing-submodule-scan", "declared submodule directory is absent"
+    if not (full_path / ".git").exists():
+        return (
+            "deny-missing-submodule-scan",
+            "declared submodule is not initialized (run git submodule update --init)",
+        )
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=full_path,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except (FileNotFoundError, subprocess.CalledProcessError) as exc:
+        return "deny-unreadable-submodule-scan", str(exc)
+    toplevel = result.stdout.strip()
+    resolved_full = full_path.resolve()
+    if not toplevel or Path(toplevel).resolve() != resolved_full or resolved_full == root.resolve():
+        return (
+            "deny-missing-submodule-scan",
+            "declared submodule is not rooted as its own git repository",
+        )
+    return None, ""
+
+
 def submodule_candidate_files(root: Path) -> list[str]:
     paths: list[str] = []
     for submodule_path in submodule_paths(root):
-        full_path = root / submodule_path
-        if not full_path.is_dir():
+        label, _ = _inspect_submodule(root, submodule_path)
+        if label is not None:
             continue
+        full_path = root / submodule_path
         try:
             result = subprocess.run(
                 ["git", "ls-files", "-z"],
@@ -401,10 +432,11 @@ def submodule_scan_findings(root: Path) -> list[Finding]:
     except RuntimeError as exc:
         return [Finding(".gitmodules", "deny-unreadable-submodule-map", str(exc))]
     for submodule_path in paths:
-        full_path = root / submodule_path
-        if not full_path.is_dir():
-            findings.append(Finding(submodule_path, "deny-missing-submodule-scan", "declared submodule directory is absent"))
+        label, detail = _inspect_submodule(root, submodule_path)
+        if label is not None:
+            findings.append(Finding(submodule_path, label, detail))
             continue
+        full_path = root / submodule_path
         try:
             subprocess.run(
                 ["git", "ls-files", "-z"],
@@ -1184,6 +1216,117 @@ def run_self_test() -> int:
             print("Public payload safety self-test: FAIL")
             print("- missing declared submodule did not fail closed")
             print(f"- findings: {findings!r}")
+            return 1
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        sub_origin = base / "sub-origin"
+        sub_origin.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=sub_origin, check=True)
+        (sub_origin / "secret.aya").write_bytes(b"retail resource archive")
+        subprocess.run(["git", "add", "."], cwd=sub_origin, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Submodule Fixture",
+                "-c",
+                "user.email=submodule-fixture@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "submodule payload fixture",
+            ],
+            cwd=sub_origin,
+            check=True,
+        )
+        super_origin = base / "super-origin"
+        super_origin.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=super_origin, check=True)
+        (super_origin / "README.MD").write_text("# OK\n", encoding="utf-8")
+        subprocess.run(["git", "add", "README.MD"], cwd=super_origin, check=True)
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Super Fixture",
+                "-c",
+                "user.email=super-fixture@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "initial commit",
+            ],
+            cwd=super_origin,
+            check=True,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "protocol.file.allow=always",
+                "submodule",
+                "add",
+                "-q",
+                str(sub_origin),
+                "references/uninitialized",
+            ],
+            cwd=super_origin,
+            check=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        subprocess.run(
+            [
+                "git",
+                "-c",
+                "user.name=Super Fixture",
+                "-c",
+                "user.email=super-fixture@example.invalid",
+                "commit",
+                "-q",
+                "-m",
+                "add submodule",
+            ],
+            cwd=super_origin,
+            check=True,
+        )
+        clone = base / "non-recursive-clone"
+        subprocess.run(["git", "clone", "-q", str(super_origin), str(clone)], check=True)
+        mountpoint = clone / "references" / "uninitialized"
+        if not mountpoint.is_dir() or (mountpoint / ".git").exists():
+            print("Public payload safety self-test: FAIL")
+            print("- non-recursive clone did not create an uninitialized submodule mountpoint")
+            return 1
+        uninit_candidates = submodule_candidate_files(clone)
+        if uninit_candidates:
+            print("Public payload safety self-test: FAIL")
+            print("- uninitialized submodule mountpoint leaked candidate entries")
+            print(f"- candidates: {uninit_candidates!r}")
+            return 1
+        findings = check_repo(clone, include_submodules=True)
+        if not any(
+            finding.label == "deny-missing-submodule-scan"
+            and finding.path == "references/uninitialized"
+            for finding in findings
+        ):
+            print("Public payload safety self-test: FAIL")
+            print("- uninitialized submodule mountpoint did not fail closed")
+            print(f"- findings: {findings!r}")
+            return 1
+        subprocess.run(
+            ["git", "-c", "protocol.file.allow=always", "submodule", "update", "--init", "-q"],
+            cwd=clone,
+            check=True,
+        )
+        findings_after_init = check_repo(clone, include_submodules=True)
+        if not any(
+            finding.label == "deny-operational-payload-suffix"
+            and finding.path == "references/uninitialized/secret.aya"
+            for finding in findings_after_init
+        ):
+            print("Public payload safety self-test: FAIL")
+            print("- initialized cloned submodule payload was not rejected")
+            print(f"- findings: {findings_after_init!r}")
             return 1
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

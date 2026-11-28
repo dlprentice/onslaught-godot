@@ -3,9 +3,13 @@
 """Public runner regressions with authored reports and fake tool bundles only."""
 from __future__ import annotations
 
+import contextlib
+import io
+import subprocess
 import tempfile
 from pathlib import Path
 import unittest
+from unittest import mock
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -147,6 +151,57 @@ class HostChecksOutputTests(unittest.TestCase):
         ):
             with self.subTest(output=bad), self.assertRaises(ValueError):
                 runner.check_host_checks_output(bad, "input")
+
+
+class CommandLoggingTests(unittest.TestCase):
+    def test_command_writes_stdout_and_stderr_on_success(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            completed = subprocess.CompletedProcess(["tool"], 0, stdout="line on stdout", stderr="warning on stderr\n")
+            stdout, stderr = io.StringIO(), io.StringIO()
+            with mock.patch.object(runner, "run_process", return_value=completed), \
+                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                result = runner.command(["tool"], root=run, env={}, run=run, name="build")
+            self.assertIs(completed, result)
+            self.assertEqual("line on stdout\nwarning on stderr\n", (run / "build.log").read_text(encoding="utf-8"))
+            self.assertIn("line on stdout", stdout.getvalue())
+            self.assertEqual("warning on stderr\n", stderr.getvalue())
+
+    def test_command_writes_stderr_on_called_process_error(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            error = subprocess.CalledProcessError(
+                1,
+                ["godot"],
+                output="Godot Engine banner\n",
+                stderr="HOST_START_FAILED: bad check\nHOST_CHECKS_FAILED: boom\n",
+            )
+            with mock.patch.object(runner, "run_process", side_effect=error), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(subprocess.CalledProcessError):
+                    runner.command(["godot"], root=run, env={}, run=run, name="host-checks")
+            log = (run / "host-checks.log").read_text(encoding="utf-8")
+            self.assertIn("Godot Engine banner\n", log)
+            self.assertIn("HOST_START_FAILED: bad check\n", log)
+            self.assertIn("HOST_CHECKS_FAILED: boom\n", log)
+
+    def test_command_writes_decoded_bytes_and_notes_on_timeout(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            run = Path(temporary)
+            error = subprocess.TimeoutExpired(
+                ["godot"],
+                120,
+                output=b"partial stdout",
+                stderr=b"HOST_CHECKS_FAILED: timed out\n",
+            )
+            error.add_note("Owned process group stopped.")
+            with mock.patch.object(runner, "run_process", side_effect=error), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    runner.command(["godot"], root=run, env={}, run=run, name="host-checks")
+            log = (run / "host-checks.log").read_text(encoding="utf-8")
+            self.assertEqual(
+                "partial stdout\nHOST_CHECKS_FAILED: timed out\nOwned process group stopped.\n",
+                log,
+            )
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 # onslaught-godot: agent guide
 
 Status: active
-Last updated: 2026-11-21 (updated Toolkit rebuild/ pointer note)
+Last updated: 2026-11-28 (added host-checks to Host verification checklist)
 Summary: the rules for working in this repository, for people and automated agents alike.
 
 - **What this is:** the C# Godot rebuild of *Battle Engine Aquila*. `rebuild/OnslaughtRebuild.Parity` is the simulation
@@ -25,7 +25,7 @@ Summary: the rules for working in this repository, for people and automated agen
 - **Machine-specific paths** (reference folders, clones) live in an ignored `local-data/rebuild-env.sh`, never in a
   tracked file. The program sends nothing over the network.
 - **Public builds and authored tests:** `python tools/public_build.py setup` installs the pinned public tools inside
-  this checkout; `build` and `test` use them with local .NET/NuGet state. They require no game data, private lab,
+  this checkout; `build`, `test` and `host-checks` use them with local .NET/NuGet state. They require no game data, private lab,
   machine wrapper or reference environment script. Setup and restore contacts are documented in the
   [README](README.md#building-and-testing); the application itself still sends nothing.
   The runner targets Linux x86_64; Windows contributors use that README's WSL2 route. Enabling or installing WSL
@@ -45,7 +45,7 @@ Summary: the rules for working in this repository, for people and automated agen
   read-only every worker aborts (SIGABRT, one core dump each). Give a sandboxed build a writable private `/tmp` (or
   `TMPDIR`), or build with `-m:1 -nodeReuse:false -p:UseSharedCompilation=false`.
 - **Done means:** the smallest gate that could falsify the change passed (docs: `npm run test:docs`; tools: the
-  affected `_tests.py`; rebuild code: the affected Parity tests, then the Parity suite and the Host build).
+  affected `_tests.py`; rebuild code: the affected Parity tests, then the Parity suite, the Host build and `npm run test:host-checks` for Host changes).
   For a public contribution, run the available authored/build checks and list unavailable reference gates in the
   pull request as [CONTRIBUTING.md](CONTRIBUTING.md#the-gate) describes. Preparing that pull request does not require
   private access; maintainers complete the required reference gates on its proposed commit before merge.

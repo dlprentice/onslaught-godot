@@ -23,7 +23,7 @@ public sealed class RetailGoldenFactAttribute : FactAttribute
     {
         if (files.FirstOrDefault(file => RetailGolden.File(file) is null) is { } missing)
         {
-            Skip = $"retail golden '{missing}' not found (set ONSLAUGHT_RETAIL_GOLDEN, ONSLAUGHT_GOLDEN_VDS for vds/, ONSLAUGHT_BEOBJ_VDS for beobjvds/, ONSLAUGHT_PORT_REFS for portrefs/ or ONSLAUGHT_RETAIL_MCLK2 for mclk2/)";
+            Skip = $"retail golden '{missing}' not found (set ONSLAUGHT_RETAIL_GOLDEN, ONSLAUGHT_GOLDEN_VDS for vds/, ONSLAUGHT_BEOBJ_VDS for beobjvds/, ONSLAUGHT_PORT_CRT for portcrt/, ONSLAUGHT_PORT_REFS for portrefs/ or ONSLAUGHT_RETAIL_MCLK2 for mclk2/)";
         }
         else if (GameData.Root is null)
         {

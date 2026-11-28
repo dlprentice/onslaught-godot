@@ -179,19 +179,40 @@ def check_host_checks_output(output: str, expected_check: str = "input") -> int:
     return cases
 
 
+def _decode_stream(value: str | bytes | None) -> str:
+    if not value:
+        return ""
+    return value.decode("utf-8", errors="replace") if isinstance(value, bytes) else value
+
+
+def _combine_streams(stdout: str | bytes | None, stderr: str | bytes | None, notes: tuple[str, ...] = ()) -> str:
+    parts = [part for part in (_decode_stream(stdout), _decode_stream(stderr)) if part]
+    combined = ""
+    for part in parts:
+        if combined and not combined.endswith("\n"):
+            combined += "\n"
+        combined += part
+    for note in notes:
+        if combined and not combined.endswith("\n"):
+            combined += "\n"
+        combined += note if note.endswith("\n") else note + "\n"
+    return combined
+
+
 def command(arguments: list[str], *, root: Path, env: dict[str, str], run: Path, name: str,
             timeout: int = 1200) -> subprocess.CompletedProcess[str]:
     print("+ " + shlex.join(arguments), flush=True)
     try:
         completed = run_process(arguments, cwd=root, env=env, timeout=timeout, capture=True)
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-        output = error.output or ""
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", errors="replace")
-        (run / f"{name}.log").write_text(output, encoding="utf-8")
+        notes = tuple(getattr(error, "__notes__", ()))
+        (run / f"{name}.log").write_text(_combine_streams(error.output, error.stderr, notes), encoding="utf-8")
         raise
-    (run / f"{name}.log").write_text(completed.stdout or "", encoding="utf-8")
-    print(completed.stdout or "", end="", flush=True)
+    (run / f"{name}.log").write_text(_combine_streams(completed.stdout, completed.stderr), encoding="utf-8")
+    if completed.stdout:
+        print(completed.stdout, end="", flush=True)
+    if completed.stderr:
+        print(completed.stderr, file=sys.stderr, end="" if completed.stderr.endswith("\n") else "\n", flush=True)
     return completed
 
 

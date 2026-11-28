@@ -33,6 +33,25 @@ public sealed class RetailOracleFactAttribute : FactAttribute
     }
 }
 
+/// <summary>
+/// A tool step that dumps retail-derived inputs for the oracle into the folder ONSLAUGHT_RETAIL_ORACLE_DUMP names.
+/// Skipped, visibly, unless ONSLAUGHT_RETAIL_ORACLE_DUMP is set and the game installation is available.
+/// </summary>
+public sealed class RetailOracleDumpFactAttribute : FactAttribute
+{
+    public RetailOracleDumpFactAttribute()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ONSLAUGHT_RETAIL_ORACLE_DUMP")))
+        {
+            Skip = "retail oracle dump not requested (set ONSLAUGHT_RETAIL_ORACLE_DUMP)";
+        }
+        else if (GameData.Root is null)
+        {
+            Skip = "game installation not found (set ONSLAUGHT_GAME_DIR)";
+        }
+    }
+}
+
 internal static class RetailOracle
 {
     public static string? Dir(string group)
@@ -171,14 +190,13 @@ public sealed class RetailOracleTests(ITestOutputHelper output)
     /// Writes level 100's poly buckets for the oracle (ONSLAUGHT_RETAIL_ORACLE_DUMP set): per bucket its stored record,
     /// cell lists, triangles and vertices. A tool step, skipped unless asked for.
     /// </summary>
-    [GameDataFact]
+    [RetailOracleDumpFact]
     public void DumpLevel100PolyBucketsForTheOracle()
     {
-        string? dir = Environment.GetEnvironmentVariable("ONSLAUGHT_RETAIL_ORACLE_DUMP");
+        string dir = Environment.GetEnvironmentVariable("ONSLAUGHT_RETAIL_ORACLE_DUMP") ?? "";
         if (string.IsNullOrEmpty(dir))
         {
-            output.WriteLine("ONSLAUGHT_RETAIL_ORACLE_DUMP not set: nothing written");
-            return;
+            throw new InvalidOperationException("ONSLAUGHT_RETAIL_ORACLE_DUMP must be set");
         }
 
         (string rname, byte[] rbytes) = GameData.Read(@"data\Resources\100_res_PC.aya");
@@ -630,14 +648,13 @@ public sealed class RetailOracleTests(ITestOutputHelper output)
     /// swap flag and 256 x 4 texture coordinates (fontN.bin), and every English language-file string (texts.txt, UTF-16
     /// hex). Retail-derived; a tool step, skipped unless asked for.
     /// </summary>
-    [GameDataFact]
+    [RetailOracleDumpFact]
     public void DumpFrontEndFontsForTheOracle()
     {
-        string? dir = Environment.GetEnvironmentVariable("ONSLAUGHT_RETAIL_ORACLE_DUMP");
+        string dir = Environment.GetEnvironmentVariable("ONSLAUGHT_RETAIL_ORACLE_DUMP") ?? "";
         if (string.IsNullOrEmpty(dir))
         {
-            output.WriteLine("ONSLAUGHT_RETAIL_ORACLE_DUMP not set: nothing written");
-            return;
+            throw new InvalidOperationException("ONSLAUGHT_RETAIL_ORACLE_DUMP must be set");
         }
 
         Directory.CreateDirectory(dir);

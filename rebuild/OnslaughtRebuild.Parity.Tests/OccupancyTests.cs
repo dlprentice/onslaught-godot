@@ -10,6 +10,36 @@ using OnslaughtRebuild.Parity.World;
 
 namespace OnslaughtRebuild.Parity.Tests;
 
+/// <summary>
+/// A test against the native port's level-100 occupancy data in the folder ONSLAUGHT_PORT_OCCUPANCY names
+/// (requiring paths.txt, and optionally the game installation). Skipped, visibly, when missing.
+/// </summary>
+public sealed class PortOccupancyFactAttribute : FactAttribute
+{
+    public PortOccupancyFactAttribute(bool needsGameData = false)
+    {
+        if (PortOccupancy.Dir is null)
+        {
+            Skip = "native-port occupancy data not found (set ONSLAUGHT_PORT_OCCUPANCY)";
+        }
+        else if (needsGameData && GameData.Root is null)
+        {
+            Skip = "game installation not found (set ONSLAUGHT_GAME_DIR)";
+        }
+    }
+}
+
+internal static class PortOccupancy
+{
+    public static string? Dir => Find();
+
+    private static string? Find()
+    {
+        string? dir = Environment.GetEnvironmentVariable("ONSLAUGHT_PORT_OCCUPANCY");
+        return !string.IsNullOrEmpty(dir) && File.Exists(Path.Combine(dir, "paths.txt")) ? dir : null;
+    }
+}
+
 /// <summary>COccupancyGrid's cells, line test, path search and loads; COccupancy's statics.</summary>
 public sealed class OccupancyTests(ITestOutputHelper output)
 {
@@ -179,24 +209,13 @@ public sealed class OccupancyTests(ITestOutputHelper output)
         Assert.NotEqual(0, g.TestCell(4, 0));
     }
 
-    /// <summary>
-    /// The native port's occupancy data for level 100, in the folder ONSLAUGHT_PORT_OCCUPANCY names (skipped when it is
-    /// unset or has no paths.txt).
-    /// </summary>
-    private static string? PortData()
-    {
-        string? dir = Environment.GetEnvironmentVariable("ONSLAUGHT_PORT_OCCUPANCY");
-        return dir is not null && File.Exists(Path.Combine(dir, "paths.txt")) ? dir : null;
-    }
+    private static string RequirePortData() =>
+        PortOccupancy.Dir ?? throw new InvalidOperationException("ONSLAUGHT_PORT_OCCUPANCY must name a folder containing paths.txt");
 
-    [GameDataFact]
+    [PortOccupancyFact(needsGameData: true)]
     public void BaseWorld1sStoredGridsLoadAsTheNativePortHasThemBeforeBuildStatic()
     {
-        string? port = PortData();
-        if (port is null)
-        {
-            return;
-        }
+        string port = RequirePortData();
 
         // Level 100 skips its own grids (SkipLegacy) and keeps base world 1's.
         (WorldFile baseWorld, WorldFile world, _, _) = WorldFileTests.Level100Worlds();
@@ -219,14 +238,10 @@ public sealed class OccupancyTests(ITestOutputHelper output)
     /// Level 100's load builds its grids as the native port has them when BuildStatic returns: base world 1's stored
     /// grids, then every unit's cells closed where its collision mesh meets the ground's line or unit sphere.
     /// </summary>
-    [GameDataFact(Skip = "the native port's level-100 grid dumps clear meshed units' cells, which retail never does (its BuildStatic line move is NaN: B's 521-rr runs, /QIfist fistp reuse at 004bceaf/004bcff7); re-enable against the port's regenerated dumps")]
+    [PortOccupancyFact(needsGameData: true, Skip = "the native port's level-100 grid dumps clear meshed units' cells, which retail never does (its BuildStatic line move is NaN: B's 521-rr runs, /QIfist fistp reuse at 004bceaf/004bcff7); re-enable against the port's regenerated dumps")]
     public void Level100sGridsAfterBuildStaticAreTheNativePorts()
     {
-        string? port = PortData();
-        if (port is null)
-        {
-            return;
-        }
+        string port = RequirePortData();
 
         (ThingContext context, _) = LevelLoadTests.Level100Run();
         OccupancyState s = context.Occupancy;
@@ -278,14 +293,10 @@ public sealed class OccupancyTests(ITestOutputHelper output)
     /// port has them, call by call (the port's searches at Updates 99, 103, 107 and 111), with the statics on entry, the
     /// path and the cost table after.
     /// </summary>
-    [GameDataFact(Skip = "the native port's level-100 grid dumps clear meshed units' cells, which retail never does (its BuildStatic line move is NaN: B's 521-rr runs, /QIfist fistp reuse at 004bceaf/004bcff7); re-enable against the port's regenerated dumps")]
+    [PortOccupancyFact(needsGameData: true, Skip = "the native port's level-100 grid dumps clear meshed units' cells, which retail never does (its BuildStatic line move is NaN: B's 521-rr runs, /QIfist fistp reuse at 004bceaf/004bcff7); re-enable against the port's regenerated dumps")]
     public void Level100sPathSearchesToUpdate120AreTheNativePorts()
     {
-        string? port = PortData();
-        if (port is null)
-        {
-            return;
-        }
+        string port = RequirePortData();
 
         const int Updates = 120;
         (ThingContext context, ParityGame game) = LevelLoadTests.Level100Run();
@@ -346,14 +357,10 @@ public sealed class OccupancyTests(ITestOutputHelper output)
 
     private static string Bits(float f) => BitConverter.SingleToUInt32Bits(f).ToString("x8");
 
-    [Fact]
+    [PortOccupancyFact]
     public void LevelOnesSixSearchesMatchTheNativePortCallByCall()
     {
-        string? port = PortData();
-        if (port is null)
-        {
-            return;
-        }
+        string port = RequirePortData();
 
         OccupancyState s = NewState();
         for (int g = 0; g < 3; g++)
