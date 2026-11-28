@@ -106,5 +106,37 @@ class RouteSelectionTests(unittest.TestCase):
             host_flow_check.select_routes(["fe-r1", "no-such-route"])
 
 
+class RouteEnvironmentTests(unittest.TestCase):
+    def test_route_env_disables_install_saves_and_strips_caller_host_vars(self):
+        refs = Path("/synthetic/refs")
+        caller = {
+            "PATH": "/usr/bin",
+            "ONSLAUGHT_GAME_DIR": "/synthetic/game",
+            "HOST_INSTALL_SAVES": "1",
+            "HOST_SAVES": "Personal=/synthetic/personal.bes",
+            "HOST_FULL_BOOT": "1",
+            "HOST_CAPTURE": "/synthetic/out.png",
+        }
+        _, tape, _, end, saves, full_boot = host_flow_check.select_routes(["fe-god"])[0]
+        env = host_flow_check.build_route_env(caller, refs, tape, end, saves, full_boot)
+        self.assertEqual(env["HOST_INSTALL_SAVES"], "0")
+        self.assertEqual(env["HOST_LIVE"], "flow")
+        self.assertEqual(env["HOST_DRAW"], "0")
+        self.assertEqual(env["HOST_END_PRESENT"], str(end))
+        self.assertEqual(env["HOST_TAPE"], str(refs / tape))
+        self.assertEqual(env["HOST_SAVES"], f"Maladim={refs / saves[0][1]}")
+        self.assertNotIn("HOST_FULL_BOOT", env)
+        self.assertNotIn("HOST_CAPTURE", env)
+        self.assertEqual(env["ONSLAUGHT_GAME_DIR"], "/synthetic/game")
+
+    def test_route_env_sets_install_saves_zero_when_absent_and_enables_full_boot(self):
+        refs = Path("/synthetic/refs")
+        _, tape, _, end, saves, full_boot = host_flow_check.select_routes(["fe-r5"])[0]
+        env = host_flow_check.build_route_env({"PATH": "/usr/bin"}, refs, tape, end, saves, full_boot)
+        self.assertEqual(env["HOST_INSTALL_SAVES"], "0")
+        self.assertEqual(env["HOST_FULL_BOOT"], "1")
+        self.assertNotIn("HOST_SAVES", env)
+
+
 if __name__ == "__main__":
     unittest.main()

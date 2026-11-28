@@ -33,22 +33,41 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 # and are resolved against ROOT so the gate behaves the same from any cwd.
 SUITES: tuple[tuple[str, ...], ...] = (
     ("tools/aya_archive_inventory_tests.py",),
+    ("tools/battle_engine_config_decode_tests.py",),
     ("tools/language_dat_decode_tests.py",),
     ("tools/public_build_tests.py",),
     ("tools/rebuild_toolchain_tests.py",),
+    ("rebuild/tools/aya_battleengine_identity_analyzer_tests.py",),
     ("rebuild/tools/materialize_retail_assets_tests.py",),
+    ("rebuild/tools/materialize_films_tests.py",),
+    ("rebuild/tools/materialize_voice_pcm_tests.py",),
     ("rebuild/tools/cmsh_static_preview_tests.py",),
     ("tools/score_frontend_capture_tests.py",),
     ("tools/check_region_overlap_tests.py",),
     ("tools/check_region_overlap.py",),
     # Name-align plate regression guards stay in the sweep.
     ("rebuild/tools/host_flow_check_tests.py",),
+    ("rebuild/tools/rebuild_gate_tests.py",),
+    ("rebuild/tools/x87_oracle/x87_oracle_tests.py",),
 )
+
+# Tracked *_tests.py scripts intentionally run outside `npm run test:tools`, with the reason.
+SEPARATE_TEST_SUITES: dict[str, str] = {
+    "tools/godot_host_tests.py": "run by npm run test:godot-host",
+    "rebuild/tools/first_flight_tests.py": "run by npm run test:godot-host",
+    "rebuild/tools/live_audio_context_tests.py": "C# compiler harness requiring --parity-dll and dotnet",
+    "rebuild/tools/live_audio_focus_tests.py": "C# compiler harness requiring dotnet and git baseline history",
+}
 
 # Suites that need a Windows host, by path, with the reason. None remain since the
 # Windows runtime-probe lab moved to the private RE archive; the mechanism stays so a
 # future one is reported as skipped rather than counted as a pass.
 WINDOWS_ONLY: dict[str, str] = {}
+
+# Suites that need a POSIX host, by path, with the reason.
+POSIX_ONLY: dict[str, str] = {
+    "rebuild/tools/materialize_voice_pcm_tests.py": "uses POSIX resource limits and executable script fixture",
+}
 
 
 def format_summary(results: list[dict[str, object]]) -> str:
@@ -71,10 +90,19 @@ def format_summary(results: list[dict[str, object]]) -> str:
     failed = [row for row in results if row["exitCode"] not in (None, 0)]
     skipped = [row for row in results if row.get("skipReason")]
     passed = sum(row["exitCode"] == 0 for row in results)
+    skip_suffix = ""
+    if skipped:
+        reasons = [str(row["skipReason"]) for row in skipped]
+        if all(reason.startswith("Windows host required:") for reason in reasons):
+            skip_suffix = f", {len(skipped)} skipped (Windows required)"
+        elif all(reason.startswith("POSIX host required:") for reason in reasons):
+            skip_suffix = f", {len(skipped)} skipped (POSIX required)"
+        else:
+            skip_suffix = f", {len(skipped)} skipped (host OS required)"
     lines.append(
         f"{passed} passed, {len(failed)} failed, "
         f"{len(results) - len(skipped)} run"
-        + (f", {len(skipped)} skipped (Windows required)" if skipped else "")
+        + skip_suffix
     )
     if failed:
         lines.append("failed suites:")
@@ -105,6 +133,11 @@ def run_all(suites: tuple[tuple[str, ...], ...] = SUITES, *, host_os: str | None
         )
         if host_os != "nt" and command[0] in WINDOWS_ONLY:
             reason = "Windows host required: " + WINDOWS_ONLY[command[0]]
+            print("SKIP " + reason, flush=True)
+            results.append({"name": " ".join(command), "exitCode": None,
+                            "seconds": 0.0, "skipReason": reason})
+        elif host_os == "nt" and command[0] in POSIX_ONLY:
+            reason = "POSIX host required: " + POSIX_ONLY[command[0]]
             print("SKIP " + reason, flush=True)
             results.append({"name": " ".join(command), "exitCode": None,
                             "seconds": 0.0, "skipReason": reason})
@@ -156,10 +189,28 @@ class RunToolTestsSelfTest(unittest.TestCase):
     def test_the_suite_list_matches_the_files_on_disk(self) -> None:
         # A gate that silently skips a suite it cannot find is the failure this
         # runner exists to prevent.
+        suite_paths = {command[0] for command in SUITES}
         for command in SUITES:
             with self.subTest(suite=command[0]):
                 self.assertTrue((ROOT / command[0]).is_file(), command[0])
-        self.assertTrue(set(WINDOWS_ONLY) <= {command[0] for command in SUITES})
+        self.assertTrue(set(WINDOWS_ONLY) <= suite_paths)
+        self.assertTrue(set(POSIX_ONLY) <= suite_paths)
+        self.assertEqual(set(), set(WINDOWS_ONLY) & set(POSIX_ONLY))
+        self.assertEqual(set(), suite_paths & set(SEPARATE_TEST_SUITES))
+        for path in SEPARATE_TEST_SUITES:
+            with self.subTest(separate=path):
+                self.assertTrue((ROOT / path).is_file(), path)
+
+    def test_every_python_test_suite_is_wired_or_explicitly_separate(self) -> None:
+        discovered = {
+            path.relative_to(ROOT).as_posix()
+            for base in (ROOT / "tools", ROOT / "rebuild" / "tools")
+            for path in base.rglob("*_tests.py")
+            if "__pycache__" not in path.parts
+        }
+        wired = {command[0] for command in SUITES} | set(SEPARATE_TEST_SUITES) | {"tools/run_tool_tests.py"}
+        unwired = sorted(discovered - wired)
+        self.assertEqual([], unwired, f"unwired Python test suite(s): {unwired}")
 
     def test_the_language_decoder_suite_runs_once_in_the_normal_gate(self) -> None:
         self.assertEqual(1, SUITES.count(("tools/language_dat_decode_tests.py",)))
@@ -181,6 +232,24 @@ class RunToolTestsSelfTest(unittest.TestCase):
                 self.assertIn("1 passed, 0 failed, 1 run, 4 skipped (Windows required)", captured.getvalue())
             else:
                 self.assertIn("5 passed, 0 failed, 5 run", captured.getvalue())
+
+    @mock.patch.dict(POSIX_ONLY, {"tools/posix_only_0.py": "synthetic"}, clear=True)
+    def test_posix_suites_are_reported_without_launching_on_windows(self) -> None:
+        posix = (("tools/posix_only_0.py",),)
+        portable = ("tools/run_tool_tests.py", "--emit-exit-code", "0")
+
+        def result(command):
+            return {"name": " ".join(command), "exitCode": 0, "seconds": 0.0}
+
+        for host, expected in [("nt", [portable]), ("posix", [*posix, portable])]:
+            captured = io.StringIO()
+            with mock.patch(__name__ + ".run_suite", side_effect=result) as run, contextlib.redirect_stdout(captured):
+                self.assertEqual(0, run_all((*posix, portable), host_os=host))
+            self.assertEqual(expected, [call.args[0] for call in run.call_args_list])
+            if host == "nt":
+                self.assertIn("1 passed, 0 failed, 1 run, 1 skipped (POSIX required)", captured.getvalue())
+            else:
+                self.assertIn("2 passed, 0 failed, 2 run", captured.getvalue())
 
 
 def main(argv: list[str] | None = None) -> int:

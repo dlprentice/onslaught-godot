@@ -126,9 +126,19 @@ public partial class Host
 
         if (System.Environment.GetEnvironmentVariable("HOST_SHOTS") is { } shots)
         {
-            _flowShots = [.. shots.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(long.Parse)];
-            _flowShotDir = System.Environment.GetEnvironmentVariable("HOST_SHOT_DIR")
-                ?? throw new ArgumentException("HOST_SHOTS requires HOST_SHOT_DIR");
+            _flowShots = [.. shots.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(long.Parse)];
+            if (_flowShots.Count == 0)
+            {
+                throw new ArgumentException("HOST_SHOTS must list at least one Present");
+            }
+
+            string? shotDir = System.Environment.GetEnvironmentVariable("HOST_SHOT_DIR");
+            if (string.IsNullOrWhiteSpace(shotDir))
+            {
+                throw new ArgumentException("HOST_SHOTS requires HOST_SHOT_DIR");
+            }
+
+            _flowShotDir = shotDir;
             Directory.CreateDirectory(_flowShotDir);
             _flowShotGodot = System.Environment.GetEnvironmentVariable("HOST_SHOT_GODOT") == "1";
         }
@@ -243,7 +253,7 @@ public partial class Host
 
             UpdateFlowStatus();
         }
-        else if (++_flowSettle == 4)
+        else if (++_flowSettle >= 4)
         {
             ReleaseStep("flow finish", FinishFlow);
             QuitHost(_flowFailure ? 1 : 0);
@@ -364,17 +374,37 @@ public partial class Host
 
         string path = Path.Combine(_flowShotDir!, $"shot-{present:00000}-{kind}.png");
         using Image image = Image.CreateFromData(FrontEndRaster.Width, FrontEndRaster.Height, false, Image.Format.Rgb8, rgb);
+        SaveShotPng(image, path);
+    }
+
+    private static void SaveShotPng(Image image, string path)
+    {
         Error error = image.SavePng(path);
         GD.Print($"HOST_SHOT {path} {error}");
+        if (error != Error.Ok)
+        {
+            throw new IOException($"HOST_SHOT could not be written: {path} ({error})");
+        }
+    }
+
+    private static Image RequireViewportImage(SubViewport? viewport, string label)
+    {
+        if (viewport is null)
+        {
+            throw new InvalidOperationException($"HOST_SHOT_GODOT failed: {label} viewport is unavailable");
+        }
+
+        return viewport.GetTexture()?.GetImage()
+            ?? throw new InvalidOperationException($"HOST_SHOT_GODOT failed: {label} viewport image is unavailable (headless or Dummy renderer?)");
     }
 
     private void SaveGodotShot(long present)
     {
-        using Image image = (_flowLevelShown ? _view! : _flowView!.Viewport).GetTexture().GetImage();
+        using Image image = RequireViewportImage(_flowLevelShown ? _view : _flowView?.Viewport, _flowLevelShown ? "level" : "front-end");
         if (_flowLevelShown && _flowOverlay is not null)
         {
             // The level's picture with its overlay over it, as the window shows them.
-            using Image over = _flowOverlay.Viewport.GetTexture().GetImage();
+            using Image over = RequireViewportImage(_flowOverlay.Viewport, "level overlay");
             image.Convert(Image.Format.Rgba8);
             over.Convert(Image.Format.Rgba8);
             if (_flowOverlayFrame is { } overlayFrame && overlayFrame.Present == present)
@@ -393,7 +423,7 @@ public partial class Host
                 if (System.Environment.GetEnvironmentVariable("HOST_SHOT_LAYERS") == "1")
                 {
                     // The overlay alone: Godot's (premultiplied RGBA) and the rasterizer's over black.
-                    over.SavePng(Path.Combine(_flowShotDir!, $"shot-{present:00000}-overlay-godot.png"));
+                    SaveShotPng(over, Path.Combine(_flowShotDir!, $"shot-{present:00000}-overlay-godot.png"));
                     _flowRaster.DrawOver(new uint[picture.Length], overlayFrame);
                     SaveRasterShot(present, "overlay-raster");
                 }
@@ -413,9 +443,7 @@ public partial class Host
 
             image.SetData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgba8, dst);
         }
-        string path = Path.Combine(_flowShotDir!, $"shot-{present:00000}-godot.png");
-        Error error = image.SavePng(path);
-        GD.Print($"HOST_SHOT {path} {error}");
+        SaveShotPng(image, Path.Combine(_flowShotDir!, $"shot-{present:00000}-godot.png"));
     }
 
     /// <summary>

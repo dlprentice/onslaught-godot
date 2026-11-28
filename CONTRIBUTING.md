@@ -1,7 +1,7 @@
 # Contributing
 
 Status: active
-Last updated: 2026-11-21 (updated Toolkit rebuild/ pointer notes)
+Last updated: 2026-11-28 (updated tools requirements, host-checks runner and authored Parity test list)
 Summary: where each kind of work belongs, how to propose a change to the rebuild, the gate it has to pass, and the licence of contributions.
 
 Thank you for your interest. Please read this before opening an issue or a pull request. Everyone taking part is
@@ -59,8 +59,8 @@ There is no hosted CI, so the checks below are yours to run and report. What you
 | You are changing | You need | Run before the pull request |
 | --- | --- | --- |
 | Text or links (Markdown) | Git and Python 3.11 or newer; no game, Godot or .NET | `git diff --check`, `python3 tools/md_link_check.py --check-only`, `python3 tools/doc_header_check.py` |
-| Python tools (`tools/`, `rebuild/tools/`) | The above plus Pillow (`python -m pip install Pillow`) | `npm run test:tools`, or the affected `*_tests.py` directly |
-| Parity core or Host (C#) | Linux x86_64 or WSL2, then `python tools/public_build.py setup`; no game for the authored tests | `python tools/public_build.py build` and `python tools/public_build.py test --filter ...` for the affected tests |
+| Python tools (`tools/`, `rebuild/tools/`) | The above plus Pillow and NumPy (`python -m pip install Pillow numpy`) | `npm run test:tools`, or the affected `*_tests.py` directly |
+| Parity core or Host (C#) | Linux x86_64 or WSL2, then `python tools/public_build.py setup`; no game for the authored tests | `python tools/public_build.py build`, `python tools/public_build.py host-checks` (for Host changes) and `python tools/public_build.py test --filter ...` for the affected tests |
 | Anything that runs the game or compares with recordings | Your own copy of *Battle Engine Aquila*; the recorded references stay with the maintainers | List the checks you could not run in the pull request |
 | Any new file | Nothing more | `python3 tools/public_allowlist_safety_check.py --include-submodules` |
 
@@ -72,7 +72,7 @@ Read from the sources, not measured by a run, these Parity test classes carry no
 gate and read no installation or reference path, so they need only the checkout: `BattleEngineLaunchTests`,
 `BattleEngineSoundTests`, `BattleEngineZoomTests`, `CareerGoodieRulesTests`, `CrtRandTests`, `CylinderLineTests`,
 `DebriefingTests`, `EventManagerTests`, `ExplosionHitTests`, `FVectorHashTests`, `FeaturePostFireSoundTests`,
-`FrontEndInitTests`, `FrontEndMessageBoxTests`, `FrontEndTests`, `GameScriptMembersTests`, `GoodieMeshViewerTests`,
+`FilmLibraryTests`, `FrontEndInitTests`, `FrontEndMessageBoxTests`, `FrontEndTests`, `GameScriptMembersTests`, `GoodieMeshViewerTests`,
 `HostFlowKeyboardTests`, `HostSuspensionTests`, `InlineMatrixRangeTests`, `JoystickEnableTests`, `LeadTimeSumOrderTests`,
 `LevelSelectTests`, `LiveAudioOutputStartupTests`, `LiveAudioSuspensionTests`, `MatrixOrderTests`, `MechHierarchyTests`,
 `OriginalLossReferenceTests`, `PageTests`, `PlatformInputTests`, `ProbeTraceNullTests`, `RetailMatrixSubnormalTests`, `RoundDirectionTests`,
@@ -145,7 +145,7 @@ merge. Reference validation remains pending until then; passing authored tests d
   [rebuild/README.md](rebuild/README.md) describes. A missing reference, an empty test selection or a new skip is not a
   pass. The parity core stays deterministic given its inputs ([rebuild/DETERMINISM.md](rebuild/DETERMINISM.md)): no
   wall time, locale, environment, threads, presentation, network or GPU.
-- **Host changes** (`rebuild/OnslaughtRebuild.Host`) must build (`npm run build`) and keep the
+- **Host changes** (`rebuild/OnslaughtRebuild.Host`) must build (`npm run build`), pass `npm run test:host-checks`, and keep the
   Parity suite passing.
 - **Documentation and tools** pass `npm run test:docs`, and `npm run test:tools` for tool changes.
 - **New files** pass `npm run test:safety`, which checks that no game material is tracked.

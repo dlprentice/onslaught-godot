@@ -1,7 +1,7 @@
 # onslaught-godot
 
 Status: parked proof of concept on Godot 4.8 beta4 (`main`) while Onslaught CE incremental releases ship; not a playable release
-Last updated: 2026-11-21 (noted cleanly parked status on Godot 4.8 beta4 while CE incremental releases ship; added front-page Discussions link)
+Last updated: 2026-11-28 (documented NumPy dependency for the tools suite and the public host-checks runner)
 Summary: a C# reimplementation of *Battle Engine Aquila* (Lost Toys, 2003) on Godot 4.8 .NET, compared Present by Present with recorded runs of the native port and with selected original-game recordings; how to build, test and contribute.
 
 onslaught-godot rebuilds *Battle Engine Aquila* in C# on Godot 4.8 .NET. The goal is startup to exit 1:1 with the
@@ -71,7 +71,7 @@ Linux terminal. Keep the checkout under its Linux home directory, such as `~/src
 Run the setup, build and authored-test commands below inside that Linux terminal.
 
 The public setup route targets Linux x86_64. Start with Python 3.11 or newer with `venv` and pip; the Python tools suite needs
-Pillow. The npm shortcuts also need Node 26 and npm 11.19 or later in the 11.x series (`package.json`). The setup
+Pillow and NumPy. The npm shortcuts also need Node 26 and npm 11.19 or later in the 11.x series (`package.json`). The setup
 command installs the pinned .NET 10.0.402 SDK and Godot 4.8 beta4 .NET into this checkout's ignored `local-data/`.
 Your distribution must provide the native dependencies described in Microsoft's
 [Linux installation guidance](https://learn.microsoft.com/en-us/dotnet/core/install/linux#manual-installation).
@@ -86,10 +86,11 @@ git clone --recurse-submodules https://github.com/dlprentice/onslaught-godot.git
 cd onslaught-godot
 python3 -m venv local-data/venv
 . local-data/venv/bin/activate
-python -m pip install Pillow
+python -m pip install Pillow numpy
 python tools/public_build.py setup
 python tools/public_build.py build
 python tools/public_build.py test
+python tools/public_build.py host-checks
 npm run test:tools && npm run test:docs && npm run test:safety
 ```
 
@@ -113,7 +114,7 @@ python tools/public_build.py test --filter FullyQualifiedName~OnslaughtRebuild.P
 ```
 
 The runner rejects empty selections, skipped selected tests and failures, and prints its local log/report folder.
-`npm run build`, `npm run test:authored` and `npm run setup:toolchain` are shortcuts for these Python commands.
+`npm run build`, `npm run test:authored`, `npm run test:host-checks` and `npm run setup:toolchain` are shortcuts for these Python commands.
 The tools suite also has retail-corpus checks that report skips when those corpora are absent.
 
 `npm test` is the separate full Parity project, run through the terminal's `dotnet` command. Setup leaves the
@@ -134,8 +135,8 @@ separately from passing authored tests. Before a simulation or Host change merge
 must run the required reference-bearing gate on the proposed commit, as [CONTRIBUTING.md](CONTRIBUTING.md#the-gate)
 describes. Missing references, an empty selection and new skips do not satisfy that gate.
 
-Running the Host requires your own game installation. Optional film preparation additionally needs NumPy in the
-Python environment (`python -m pip install numpy`) and FFmpeg with `ffprobe` on `PATH`.
+Running the Host requires your own game installation. Optional film preparation needs NumPy (installed above for the
+tools suite) and FFmpeg with `ffprobe` on `PATH`.
 [rebuild/README.md](rebuild/README.md#running-the-host) gives the local SDK/runtime environment, game and film paths,
 preparation commands and run modes. Its [working lane](rebuild/README.md#working-lane) lists the maintainer's
 reference inputs.

@@ -105,11 +105,14 @@ DENY_OPERATIONAL_SUFFIXES = (
     ".7z",
     ".appx",
     ".appxbundle",
+    ".aya",
     ".bak",
     ".bea",
     ".bes",
+    ".bfa",
     ".bik",
     ".cab",
+    ".core",
     ".cue",
     ".crt",
     ".db",
@@ -142,6 +145,7 @@ DENY_OPERATIONAL_SUFFIXES = (
     ".tar",
     ".trx",
     ".vid",
+    ".xap",
     ".zip",
 )
 
@@ -282,6 +286,7 @@ MAGIC_DENY_SIGNATURES = (
     ("deny-magic-cab-archive", b"MSCF"),
     ("deny-magic-pdb-symbols", b"Microsoft C/C++"),
     ("deny-magic-bink-video", b"BIK"),
+    ("deny-magic-bfa-film-archive", b"BFA1"),
     ("deny-magic-sqlite-db", b"SQLite format 3\x00"),
 )
 
@@ -432,8 +437,10 @@ def path_findings(path: str) -> list[Finding]:
         findings.append(Finding(path, "deny-codex-runtime-subtree", path))
     if path in DENY_EXACT:
         findings.append(Finding(path, "deny-exact", path))
-    if name == ".env" or name.startswith(".env."):
+    if name == ".env" or name.startswith(".env.") or name.endswith(".env"):
         findings.append(Finding(path, "deny-env-file", name))
+    if name.endswith(".private.json"):
+        findings.append(Finding(path, "deny-private-json", name))
     if lower.startswith(tuple(prefix.lower() for prefix in DENY_ROOTS)):
         findings.append(Finding(path, "deny-root", path.split("/", 1)[0]))
     if (
@@ -879,8 +886,14 @@ def run_self_test() -> int:
         (root / "project-assets" / "theme.ogg").write_bytes(b"OggS\x00project audio")
         (root / "project-assets" / "effect.wav").write_bytes(b"RIFF\x00\x00\x00\x00WAVE")
         (root / "project-assets" / "model.obj").write_text("project-authored model\n", encoding="utf-8")
-        (root / "project-assets" / "mesh.aya").write_bytes(b"project-authored mesh")
         (root / "project-assets" / "data.bin").write_bytes(b"project-authored data")
+        (root / "100_res_PC.aya").write_bytes(b"retail resource archive")
+        (root / "sounds_english_pc.xap").write_bytes(b"retail sound bank")
+        (root / "LTLogo.bfa").write_bytes(b"BFA1\x00\x00\x00\x00")
+        (root / "renamed-film.bin").write_bytes(b"BFA1\x00\x00\x00\x00")
+        (root / "prod.env").write_text("KEY=value\n", encoding="utf-8")
+        (root / "creds.private.json").write_text('{"private":true}\n', encoding="utf-8")
+        (root / "crash.core").write_bytes(b"core dump")
         (root / "installer.msix").write_bytes(b"not ok")
         (root / "symbols.pdb").write_bytes(b"Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0")
         (root / "package.msi").write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1not ok")
@@ -990,10 +1003,12 @@ def run_self_test() -> int:
             "deny-operational-payload-suffix",
             "deny-materialized-retail-output",
             "deny-env-file",
+            "deny-private-json",
             "deny-large-unreviewed-file",
             "deny-magic-pdb-symbols",
             "deny-magic-msi-ole-package",
             "deny-magic-cab-archive",
+            "deny-magic-bfa-film-archive",
             "deny-nul-byte-in-text-file",
             "deny-data-image-url",
             "deny-embedded-png-header",
@@ -1046,7 +1061,6 @@ def run_self_test() -> int:
             "project-assets/theme.ogg",
             "project-assets/effect.wav",
             "project-assets/model.obj",
-            "project-assets/mesh.aya",
             "project-assets/data.bin",
             "manual.pdf",
             "screenshot.png",
@@ -1054,6 +1068,21 @@ def run_self_test() -> int:
             "manual.xml",
             *sorted(RETAIL_MATERIALIZED_METADATA),
         )
+        for denied_format, expected_label in (
+            ("100_res_PC.aya", "deny-operational-payload-suffix"),
+            ("sounds_english_pc.xap", "deny-operational-payload-suffix"),
+            ("LTLogo.bfa", "deny-operational-payload-suffix"),
+            ("LTLogo.bfa", "deny-magic-bfa-film-archive"),
+            ("renamed-film.bin", "deny-magic-bfa-film-archive"),
+            ("prod.env", "deny-env-file"),
+            ("creds.private.json", "deny-private-json"),
+            ("crash.core", "deny-operational-payload-suffix"),
+        ):
+            if not any(finding.path == denied_format and finding.label == expected_label for finding in findings):
+                print("Public payload safety self-test: FAIL")
+                print(f"- retail/sensitive payload was not rejected with {expected_label}: {denied_format}")
+                print(f"- findings: {findings!r}")
+                return 1
         unexpected_project_findings = [
             finding for finding in findings if finding.path in allowed_project_files
         ]
@@ -1103,12 +1132,28 @@ def run_self_test() -> int:
         (payload_root / "README.MD").write_text("# OK\n", encoding="utf-8")
         (payload_root / "game").mkdir()
         (payload_root / "game" / "BEA.exe").write_bytes(b"not ok")
+        (payload_root / "100_res_PC.aya").write_bytes(b"retail resource archive")
+        (payload_root / "sounds_english_pc.xap").write_bytes(b"retail sound bank")
+        (payload_root / "LTLogo.bfa").write_bytes(b"BFA1\x00\x00\x00\x00")
+        (payload_root / "prod.env").write_text("KEY=value\n", encoding="utf-8")
+        (payload_root / "creds.private.json").write_text('{"private":true}\n', encoding="utf-8")
+        (payload_root / "crash.core").write_bytes(b"core dump")
         findings = check_payload_root(payload_root)
-        if not any(finding.label == "deny-root" and finding.path == "game/BEA.exe" for finding in findings):
-            print("Public payload safety self-test: FAIL")
-            print("- payload-root mode did not reject game root")
-            print(f"- findings: {findings!r}")
-            return 1
+        for path, label in (
+            ("game/BEA.exe", "deny-root"),
+            ("100_res_PC.aya", "deny-operational-payload-suffix"),
+            ("sounds_english_pc.xap", "deny-operational-payload-suffix"),
+            ("LTLogo.bfa", "deny-operational-payload-suffix"),
+            ("LTLogo.bfa", "deny-magic-bfa-film-archive"),
+            ("prod.env", "deny-env-file"),
+            ("creds.private.json", "deny-private-json"),
+            ("crash.core", "deny-operational-payload-suffix"),
+        ):
+            if not any(finding.label == label and finding.path == path for finding in findings):
+                print("Public payload safety self-test: FAIL")
+                print(f"- payload-root mode did not reject {path} with {label}")
+                print(f"- findings: {findings!r}")
+                return 1
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         subprocess.run(["git", "init", "-q"], cwd=root, check=True)

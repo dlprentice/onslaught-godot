@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 from pathlib import Path, PurePosixPath
+import re
 import shlex
 import subprocess
 import sys
@@ -166,6 +167,18 @@ def check_authored_results(path: Path) -> int:
     return total
 
 
+def check_host_checks_output(output: str, expected_check: str = "input") -> int:
+    """Require an explicit positive HOST_CHECKS_PASS line from the headless Host run."""
+    matches = re.findall(r"^HOST_CHECKS_PASS\s+check=(\S+)\s+cases=(\d+)\s*$", output, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"expected one HOST_CHECKS_PASS line for check={expected_check}")
+    check_name, cases_text = matches[0]
+    cases = int(cases_text)
+    if check_name != expected_check or cases <= 0:
+        raise ValueError(f"host checks reported unexpected result: check={check_name} cases={cases}")
+    return cases
+
+
 def command(arguments: list[str], *, root: Path, env: dict[str, str], run: Path, name: str,
             timeout: int = 1200) -> subprocess.CompletedProcess[str]:
     print("+ " + shlex.join(arguments), flush=True)
@@ -184,7 +197,7 @@ def command(arguments: list[str], *, root: Path, env: dict[str, str], run: Path,
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("setup", "build", "test"))
+    parser.add_argument("mode", choices=("setup", "build", "test", "host-checks"))
     parser.add_argument("--filter", default=DEFAULT_FILTER, help="authored tests to run (test mode only)")
     args = parser.parse_args(argv)
     if not args.filter.strip():
@@ -211,13 +224,22 @@ def main(argv: list[str] | None = None) -> int:
     version = command([str(dotnet), "--version"], root=ROOT, env=env, run=run, name="sdk-version").stdout.strip()
     if version != sdk_version:
         raise ValueError(f"expected .NET SDK {sdk_version}, got {version}")
-    project = ROOT / (HOST if args.mode == "build" else TESTS)
+    project = ROOT / (HOST if args.mode in ("build", "host-checks") else TESTS)
     command([str(dotnet), "restore", str(project), "--configfile", str(config), "--disable-parallel",
              "--nologo", "-p:NuGetAudit=false", *BUILD_FLAGS], root=ROOT, env=env, run=run, name="restore")
-    if args.mode == "build":
+    if args.mode in ("build", "host-checks"):
         command([str(dotnet), "build", str(project), "--no-restore", "--nologo", "--disable-build-servers",
                  *BUILD_FLAGS], root=ROOT, env=env, run=run, name="build")
-        print("PUBLIC_BUILD_PASS: live Host and its Parity dependency compiled")
+        if args.mode == "build":
+            print("PUBLIC_BUILD_PASS: live Host and its Parity dependency compiled")
+        else:
+            check_env = dict(env, HOST_CHECKS="input", DOTNET_ROLL_FORWARD="LatestMinor")
+            completed = command(
+                [str(engine), "--headless", "--audio-driver", "Dummy", "--path", str(ROOT / HOST.parent)],
+                root=ROOT, env=check_env, run=run, name="host-checks", timeout=120,
+            )
+            cases = check_host_checks_output(completed.stdout or "", "input")
+            print(f"HOST_CHECKS_PASS: {cases} host input checks passed")
     else:
         print(f"Authored selection: {args.filter}", flush=True)
         command([str(dotnet), "test", str(project), "--no-restore", "--nologo", "--disable-build-servers",

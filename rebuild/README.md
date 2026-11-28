@@ -1,7 +1,7 @@
 # Onslaught Rebuild
 
 Status: active proof of concept — the Parity core and the Host; the earlier fixed-point rebuild is reference only
-Last updated: 2026-11-27 (documented HOST_FULL_BOOT and HOST_FLIP_SUN in the Host switches and diagnostics)
+Last updated: 2026-11-28 (documented HOST_CHECKS=input in the Host switches)
 Summary: how to build, test and run the Godot/C# rebuild of *Battle Engine Aquila*: its floating-point parity core and the Godot host, and where the earlier fixed-point rebuild, the evidence and the contracts are kept.
 
 The rebuild's goal is startup to exit 1:1 with retail, with level 100 playable to completion. What is measured, and the
@@ -211,6 +211,7 @@ The remaining switches of the whole-game mode (`HOST_LIVE=flow`) and the level-1
 | `HOST_SAVES="NAME=FILE;..."` | adds career saves from the files named to the in-memory memory card |
 | `HOST_SHOT_DIR=<folder>` | where `HOST_SHOTS` writes its pictures; `HOST_SHOTS` requires it |
 | `HOST_SHOT_LAYERS=1` | with `HOST_SHOTS`, also saves the level 2D overlay alone, from Godot and from the software rasterizer |
+| `HOST_CHECKS=input` | test only, no game data required: runs `Checks.HostInputChecks.Run()` (the 19 host input adapter cases), prints `HOST_CHECKS_PASS check=input cases=<n>` and exits 0 |
 | `HOST_EXIT_STRESS=<n>` | test only, any mode: at the Host's own quit, leaves 3n engine objects awaiting a slow release on the finalizer thread, a positive control for the shutdown routine (`Host.Shutdown.cs`); unset, it does nothing |
 | `HOST_EXIT_FAULT=flow-process`, `audio-start`, `release-throw` or `audio-teardown` | test only: raises one fault inside whole-game processing (after 120 frames), in the live audio startup, in the shutdown's mode release, or in the live audio teardown at shutdown, to drive those error exits; unset, it does nothing |
 

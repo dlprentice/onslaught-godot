@@ -57,7 +57,7 @@ def sha256(path: Path) -> str:
 
 
 def select_steps(only: str | None) -> tuple[str, ...]:
-    """Resolve --only into ordered gate steps, rejecting empty or unknown names."""
+    """Resolve --only into ordered gate steps, rejecting empty, unknown, or unproducible selections."""
     if only is None:
         return STEPS
     requested = [item.strip() for item in only.split(",") if item.strip()]
@@ -67,6 +67,8 @@ def select_steps(only: str | None) -> tuple[str, ...]:
     if unknown:
         raise ValueError(f"unknown step(s) in --only: {', '.join(unknown)}")
     selected = set(requested)
+    if "replay" in selected and not ({"smoke", "core"} & selected):
+        raise ValueError("replay requires core and/or smoke in --only to produce a tape")
     return tuple(step for step in STEPS if step in selected)
 
 
@@ -115,12 +117,22 @@ def main(argv: list[str]) -> int:
             step("smoke", ["python", "rebuild/tools/first_flight.py", "smoke", "--no-build", "--no-prepare",
                            "--timeout", "600", "--engine-arg=--headless", "--engine-arg=--audio-driver",
                            "--engine-arg=Dummy", "--", f"--record-tape={smoke_tape}"])
+            if not smoke_tape.exists():
+                raise RuntimeError(f"smoke completed without writing its tape: {smoke_tape}")
             summary["smokeTapeSha256"] = sha256(smoke_tape)
         if "replay" in steps:
-            for name, tape in (("smoke-replay", smoke_tape), ("won-replay", won_tape)):
-                if tape.exists():
-                    summary[name] = replay_hashes(step(name, [
-                        "npm", "run", "ref:headless", "--", "--tape", str(tape), "--repeat", "2"]))
+            expected_tapes = []
+            if "smoke" in steps:
+                expected_tapes.append(("smoke-replay", smoke_tape))
+            if "core" in steps:
+                expected_tapes.append(("won-replay", won_tape))
+            if not expected_tapes:
+                raise RuntimeError("replay requires core and/or smoke to produce a tape")
+            for name, tape in expected_tapes:
+                if not tape.exists():
+                    raise RuntimeError(f"{name} cannot run: expected tape was not written: {tape}")
+                summary[name] = replay_hashes(step(name, [
+                    "npm", "run", "ref:headless", "--", "--tape", str(tape), "--repeat", "2"]))
         return_code = 0
     except RuntimeError as error:
         print(error, file=sys.stderr)

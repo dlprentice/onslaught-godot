@@ -13,6 +13,7 @@ level the nine probe fields (port-probes-every1.txt). References come from ONSLA
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping
 import filecmp
 import os
 import shutil
@@ -48,10 +49,11 @@ def port_fields(route_dir: Path) -> dict[tuple[int, str], str]:
         path = route_dir / name
         if not path.exists():
             continue
-        for line in path.open():
-            f = line.split()
-            if len(f) == 4 and f[0] == "P" and f[2] not in ("ELD", "ELDEXIT"):
-                fields[(int(f[1]), f[2])] = f[3]
+        with path.open() as handle:
+            for line in handle:
+                f = line.split()
+                if len(f) == 4 and f[0] == "P" and f[2] not in ("ELD", "ELDEXIT"):
+                    fields[(int(f[1]), f[2])] = f[3]
     return fields
 
 
@@ -62,22 +64,23 @@ def against_port(trace: Path, port: dict[tuple[int, str], str], known=None) -> t
     """
     compared = 0
     known_seen = set()
-    for line in trace.open():
-        f = line.split()
-        present, segment = int(f[1]), f[2]
-        ours = dict(zip(f[3::2], f[4::2]))
-        for key, value in ours.items():
-            # The front end's EVT is EVENT_MANAGER's time; the port's EVT probe is the same field there.
-            want = port.get((present, key))
-            if want is None:
-                continue
-            compared += 1
-            if want != value:
-                if known and key == known[0] and known[1] <= present <= known[2] and \
-                        int.from_bytes(bytes.fromhex(want), "little") - int.from_bytes(bytes.fromhex(value), "little") == known[3]:
-                    known_seen.add(present)
+    with trace.open() as handle:
+        for line in handle:
+            f = line.split()
+            present, segment = int(f[1]), f[2]
+            ours = dict(zip(f[3::2], f[4::2]))
+            for key, value in ours.items():
+                # The front end's EVT is EVENT_MANAGER's time; the port's EVT probe is the same field there.
+                want = port.get((present, key))
+                if want is None:
                     continue
-                return compared, f"Present {present} ({segment}) {key}: port {want}, host {value}"
+                compared += 1
+                if want != value:
+                    if known and key == known[0] and known[1] <= present <= known[2] and \
+                            int.from_bytes(bytes.fromhex(want), "little") - int.from_bytes(bytes.fromhex(value), "little") == known[3]:
+                        known_seen.add(present)
+                        continue
+                    return compared, f"Present {present} ({segment}) {key}: port {want}, host {value}"
     if known and (not known_seen or min(known_seen) != known[1] or max(known_seen) != known[2]):
         span = f"{min(known_seen)}..{max(known_seen)}" if known_seen else "nothing"
         return compared, f"the known {known[0]} difference covered {span}, not {known[1]}..{known[2]}"
@@ -133,6 +136,30 @@ def select_routes(only: list[str] | None):
     return [route for route in ROUTES if route[0] in selected]
 
 
+def build_route_env(
+    environ: Mapping[str, str],
+    refs: Path,
+    tape: str,
+    end: int,
+    saves: list[tuple[str, str]],
+    full_boot: bool,
+) -> dict[str, str]:
+    """Build a clean Host environment for a deterministic reference route."""
+    base = {k: v for k, v in environ.items() if not k.startswith("HOST_")}
+    base.update(
+        HOST_LIVE="flow",
+        HOST_TAPE=str(refs / tape),
+        HOST_END_PRESENT=str(end),
+        HOST_DRAW="0",
+        HOST_INSTALL_SAVES="0",
+    )
+    if saves:
+        base["HOST_SAVES"] = ";".join(f"{card}={refs / file}" for card, file in saves)
+    if full_boot:
+        base["HOST_FULL_BOOT"] = "1"
+    return base
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", required=True, type=Path, help="a new directory for the traces and logs")
@@ -149,16 +176,15 @@ def main() -> int:
     args.out.mkdir(parents=True, exist_ok=False)
     failures = []
     for name, tape, ref_dir, end, saves, full_boot in routes:
-        base = {k: v for k, v in os.environ.items() if not k.startswith("HOST_")}
-        base.update(HOST_LIVE="flow", HOST_TAPE=str(refs / tape), HOST_END_PRESENT=str(end), HOST_DRAW="0")
-        if saves:
-            base["HOST_SAVES"] = ";".join(f"{card}={refs / file}" for card, file in saves)
-        if full_boot:
-            base["HOST_FULL_BOOT"] = "1"
+        base = build_route_env(os.environ, refs, tape, end, saves, full_boot)
         straight, stepped = args.out / f"{name}.straight.trace", args.out / f"{name}.stepped.trace"
         a = run_host(dict(base, HOST_FLOW_STRAIGHT="1", HOST_TRACE=str(straight)), args.out / f"{name}.straight.log")
         b = run_host(dict(base, HOST_TRACE=str(stepped)), args.out / f"{name}.stepped.log")
-        lines = sum(1 for _ in straight.open()) if straight.exists() else 0
+        if straight.exists():
+            with straight.open() as handle:
+                lines = sum(1 for _ in handle)
+        else:
+            lines = 0
         same = straight.exists() and stepped.exists() and filecmp.cmp(straight, stepped, shallow=False)
         # A route either reaches its end Present or the game quits first (R1's and R4's Quit), in both runs alike.
         quit_first = "result=exit" in (args.out / f"{name}.straight.log").read_text()

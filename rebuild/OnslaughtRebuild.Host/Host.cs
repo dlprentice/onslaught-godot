@@ -26,6 +26,22 @@ public partial class Host : Node
 
     public override void _Ready()
     {
+        if (System.Environment.GetEnvironmentVariable("HOST_CHECKS") is { } check)
+        {
+            try
+            {
+                RunHostChecks(check);
+                QuitHost(0);
+            }
+            catch (Exception e)
+            {
+                GD.PrintErr(HostStart.FailureLine(e));
+                GD.PrintErr($"HOST_CHECKS_FAILED: {e}");
+                QuitHost(1);
+            }
+            return;
+        }
+
         if (System.Environment.GetEnvironmentVariable("HOST_LIVE") == "flow")
         {
             try
@@ -271,17 +287,49 @@ public partial class Host : Node
         }
 
         // A few frames for the viewport to render, then the capture.
-        if (++_frames == 4)
+        if (++_frames >= 4)
         {
-            using Image image = _view.GetTexture().GetImage();
-            Error error = image.SavePng(_capture);
-            GD.Print($"HOST_CAPTURED {_capture} {error}");
-            if (error != Error.Ok)
+            bool ok = SaveViewportCapture(_view, _capture);
+            QuitHost(ok ? 0 : 1);
+        }
+    }
+
+    private static void RunHostChecks(string check)
+    {
+        int cases = check switch
+        {
+            "input" => Checks.HostInputChecks.Run(),
+            _ => throw new ArgumentException($"unknown HOST_CHECKS value: {check}"),
+        };
+        GD.Print($"HOST_CHECKS_PASS check={check} cases={cases}");
+    }
+
+    private static bool SaveViewportCapture(SubViewport? view, string path, string? detail = null)
+    {
+        string suffix = detail is null ? "" : " " + detail;
+        try
+        {
+            using Image? image = view?.GetTexture()?.GetImage();
+            if (image is null)
             {
-                GD.PrintErr($"HOST_CAPTURE could not be written: {_capture} ({error})");
+                GD.PrintErr($"HOST_CAPTURE failed: viewport image is unavailable for {path}{suffix} (headless or Dummy renderer?)");
+                return false;
             }
 
-            QuitHost(error == Error.Ok ? 0 : 1);
+            Error error = image.SavePng(path);
+            GD.Print($"HOST_CAPTURED {path} {error}{suffix}");
+            if (error != Error.Ok)
+            {
+                GD.PrintErr($"HOST_CAPTURE could not be written: {path} ({error}){suffix}");
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception e)
+        {
+            GD.PrintErr($"HOST_CAPTURE failed for {path}{suffix}: {e}");
+            return false;
         }
     }
 

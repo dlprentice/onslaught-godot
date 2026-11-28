@@ -213,7 +213,25 @@ def pairs(op: str, count: int, seed: int) -> list[tuple[float, float]]:
     return out[:count]
 
 
+def parse_ops(value: str) -> list[str]:
+    """Parse a comma-separated --ops list, rejecting empty or unknown selections."""
+    ops = [op.strip() for op in value.split(",") if op.strip()]
+    if not ops:
+        raise ValueError("--ops requires at least one operation name")
+    unknown = [op for op in ops if op not in OPS]
+    if unknown:
+        raise ValueError(f"unknown ops: {unknown}")
+    return ops
+
+
 def generate(count: int, ops: list[str], seed: int) -> int:
+    if count <= 0:
+        raise ValueError("--count must be positive")
+    if not ops:
+        raise ValueError("--ops requires at least one operation name")
+    unknown = [op for op in ops if op not in OPS]
+    if unknown:
+        raise ValueError(f"unknown ops: {unknown}")
     exe = OUT / "harness.exe"
     if not exe.exists():
         print("build the harness first", file=sys.stderr)
@@ -249,10 +267,12 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     if args.command == "build":
         return build()
-    ops = [op for op in args.ops.split(",") if op]
-    unknown = [op for op in ops if op not in OPS]
-    if unknown:
-        parser.error(f"unknown ops: {unknown}")
+    if args.count <= 0:
+        parser.error("--count must be positive")
+    try:
+        ops = parse_ops(args.ops)
+    except ValueError as error:
+        parser.error(str(error))
     return generate(args.count, ops, args.seed)
 
 

@@ -390,18 +390,13 @@ public partial class Host
         }
 
         bool settle = _liveEndPresent is null || _liveStop is not null;
-        if (settle && (_capture is not null || _liveEndPresent is not null) && ++_frames == 4)
+        if (settle && (_capture is not null || _liveEndPresent is not null) && ++_frames >= 4)
         {
             int exitCode = _liveFailure ? 1 : 0;
-            if (_capture is not null && _view is not null)
+            if (_capture is not null && !SaveViewportCapture(_view, _capture, $"present={_liveSession.PresentCount}"))
             {
-                using Image image = _view.GetTexture().GetImage();
-                Error error = image.SavePng(_capture);
-                GD.Print($"HOST_CAPTURED {_capture} {error} present={_liveSession.PresentCount}");
-                if (error != Error.Ok)
-                {
-                    exitCode = 1;
-                }
+                _liveFailure = true;
+                exitCode = 1;
             }
 
             ReleaseStep("live log", FinishLiveLog);

@@ -32,12 +32,22 @@ public sealed class FilmLibrary : IFilmFiles
         foreach (JsonProperty film in manifest.RootElement.EnumerateObject())
         {
             JsonElement f = film.Value;
-            _films[film.Name] = new Entry(f.GetProperty("frames").GetInt32(), f.GetProperty("width").GetInt32(),
+            _films[NormalizeKey(film.Name)] = new Entry(f.GetProperty("frames").GetInt32(), f.GetProperty("width").GetInt32(),
                 f.GetProperty("height").GetInt32(), f.GetProperty("rate_num").GetInt32(), f.GetProperty("rate_den").GetInt32(),
                 f.GetProperty("archive").GetString()!,
                 f.TryGetProperty("sound", out JsonElement s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null);
         }
     }
+
+    private static string NormalizeKey(string name) => name.Replace('\\', '/');
+
+    private string ResolveRelativePath(string relative) =>
+        Path.Combine(_root, relative.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar));
+
+    private Entry Require(string name) =>
+        _films.TryGetValue(NormalizeKey(name), out Entry? entry)
+            ? entry
+            : throw new KeyNotFoundException($"film '{name}' is not in the manifest");
 
     /// <summary>The library under ONSLAUGHT_FILMS, or null when it is not set or has no manifest.</summary>
     public static FilmLibrary? FromEnvironment()
@@ -48,20 +58,24 @@ public sealed class FilmLibrary : IFilmFiles
 
     /// <summary>IFilmFiles.Probe: the film's Bink header, or null when there is no such film.</summary>
     public FilmHeader? Probe(string name) =>
-        _films.TryGetValue(name, out Entry? e) ? new FilmHeader(e.Frames, e.RateNumerator, e.RateDenominator) : null;
+        _films.TryGetValue(NormalizeKey(name), out Entry? e) ? new FilmHeader(e.Frames, e.RateNumerator, e.RateDenominator) : null;
 
     /// <summary>The film's frame size.</summary>
-    public (int Width, int Height) Size(string name) => (_films[name].Width, _films[name].Height);
+    public (int Width, int Height) Size(string name)
+    {
+        Entry e = Require(name);
+        return (e.Width, e.Height);
+    }
 
     /// <summary>The film's sound (re-encoded: for presentation, never for timing), when it has one.</summary>
     public string? SoundPath(string name) =>
-        _films[name].Sound is { } s ? Path.Combine(_root, s) : null;
+        Require(name).Sound is { } s ? ResolveRelativePath(s) : null;
 
     /// <summary>Frame <paramref name="index"/> (0-based) as width * height BGRA bytes, rows top to bottom.</summary>
     public byte[] Frame(string name, int index)
     {
-        Entry e = _films[name];
-        using FileStream file = File.OpenRead(Path.Combine(_root, e.Archive));
+        Entry e = Require(name);
+        using FileStream file = File.OpenRead(ResolveRelativePath(e.Archive));
         Span<byte> header = stackalloc byte[HeaderSize];
         file.ReadExactly(header);
         if (!header[..4].SequenceEqual("BFA1"u8)
@@ -83,6 +97,10 @@ public sealed class FilmLibrary : IFilmFiles
         file.ReadExactly(entry);
         long offset = BinaryPrimitives.ReadInt64LittleEndian(entry);
         int length = BinaryPrimitives.ReadInt32LittleEndian(entry[8..]);
+        if (offset < HeaderSize + ((long)e.Frames * EntrySize) || length < 0)
+        {
+            throw new InvalidDataException($"film archive '{e.Archive}' frame {index} has an invalid range");
+        }
         var compressed = new byte[length];
         file.Position = offset;
         file.ReadExactly(compressed);

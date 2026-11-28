@@ -66,5 +66,8 @@ __pycache__/
 *.bea
 *.bes
 *.aya
+*.bfa
 *.bik
+*.vid
+*.xap
 *.sav

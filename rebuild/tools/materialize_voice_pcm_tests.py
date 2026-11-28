@@ -3,6 +3,7 @@
 import hashlib
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from materialize_voice_pcm import prepare, CONTRACT
@@ -19,7 +20,7 @@ class MaterializeVoiceTests(unittest.TestCase):
         decoder = root / "decoder"
         report = report or {"decoded_bytes": size, "channels": 1, "sample_rate": 44100,
                             "read_calls": 1, "control_word": "027f"}
-        decoder.write_text("#!/usr/bin/python3\nimport sys,json\nfrom pathlib import Path\n"
+        decoder.write_text(f"#!{sys.executable}\nimport sys,json\nfrom pathlib import Path\n"
                            f"Path(sys.argv[2]).write_bytes(bytes({size}))\nprint({json.dumps(json.dumps(report))})\n")
         decoder.chmod(0o700)
         return root, decoder, hashlib.sha256(decoder.read_bytes()).hexdigest()

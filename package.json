@@ -17,6 +17,7 @@
     "prepare:rebuild-assets": "python ./rebuild/tools/materialize_retail_assets.py --host-default-work-root",
     "test:rebuild-parity": "dotnet test ./rebuild/OnslaughtRebuild.Parity.Tests/OnslaughtRebuild.Parity.Tests.csproj --nologo",
     "test:authored": "python ./tools/public_build.py test",
+    "test:host-checks": "python ./tools/public_build.py host-checks",
     "setup:toolchain": "python ./tools/public_build.py setup",
     "test:godot-host": "python ./tools/godot_host_tests.py && python ./rebuild/tools/first_flight_tests.py",
     "build": "python ./tools/public_build.py build",

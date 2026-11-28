@@ -132,5 +132,22 @@ class AuthoredResultsTests(unittest.TestCase):
                     runner.check_authored_results(self.report(Path(temporary), **values))
 
 
+class HostChecksOutputTests(unittest.TestCase):
+    def test_accepts_single_positive_pass_line(self):
+        output = "Godot Engine v4.8.beta4.mono.official\nHOST_CHECKS_PASS check=input cases=19\n"
+        self.assertEqual(19, runner.check_host_checks_output(output, "input"))
+
+    def test_rejects_missing_zero_duplicate_or_wrong_check(self):
+        for bad in (
+            "",
+            "HOST_CHECKS_FAILED: boom\n",
+            "HOST_CHECKS_PASS check=input cases=0\n",
+            "HOST_CHECKS_PASS check=other cases=19\n",
+            "HOST_CHECKS_PASS check=input cases=19\nHOST_CHECKS_PASS check=input cases=19\n",
+        ):
+            with self.subTest(output=bad), self.assertRaises(ValueError):
+                runner.check_host_checks_output(bad, "input")
+
+
 if __name__ == "__main__":
     unittest.main()
