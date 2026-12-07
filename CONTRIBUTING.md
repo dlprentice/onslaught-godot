@@ -38,11 +38,11 @@ Security problems go through [SECURITY.md](SECURITY.md); [REUSE.toml](REUSE.toml
 
 - [README.md](README.md): what the project is, the layout, and how to build and test (the public route).
 - [rebuild/README.md](rebuild/README.md): the glossary, the reference environment and running the Host.
-- [rebuild/PARITY.md](rebuild/PARITY.md): what is measured and what is open; [rebuild/PARITY-LOG.md](rebuild/PARITY-LOG.md) holds
+- [rebuild/PARITY.md](rebuild/PARITY.md): what is measured and what is open; [docs/archive/PARITY-LOG.md](docs/archive/PARITY-LOG.md) holds
   the dated measurements.
 - [rebuild/DETERMINISM.md](rebuild/DETERMINISM.md) and [rebuild/PROVENANCE.md](rebuild/PROVENANCE.md): the simulation contract,
   and where each unit of code comes from.
-- [rebuild/EARLIER-REBUILD.md](rebuild/EARLIER-REBUILD.md): the earlier fixed-point rebuild (`OnslaughtRebuild.Core`, `Client`,
+- [docs/archive/EARLIER-REBUILD.md](docs/archive/EARLIER-REBUILD.md): the earlier fixed-point rebuild (`OnslaughtRebuild.Core`, `Client`,
   `Godot`, `Headless`). It is reference only and cannot be built from a clean clone, so a change to the Parity core or the Host
   never needs it. Do not build the two `.slnx` files in `rebuild/`: both include it.
 

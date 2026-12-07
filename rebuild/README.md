@@ -14,11 +14,11 @@ Where to read next:
 | --- | --- |
 | to build, test and contribute | the [root README](../README.md#building-and-testing) and [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | to run the Host | [Running the Host](#running-the-host) |
-| what is measured, what is open, the pass criteria | [PARITY.md](PARITY.md); the dated measurements are in [PARITY-LOG.md](PARITY-LOG.md) |
+| what is measured, what is open, the pass criteria | [PARITY.md](PARITY.md); the dated measurements are in [PARITY-LOG.md](../docs/archive/PARITY-LOG.md) |
 | the determinism contract | [DETERMINISM.md](DETERMINISM.md) |
 | where each unit of code comes from, and the evidence boundary | [PROVENANCE.md](PROVENANCE.md) |
 | the sound evidence and its limits | [OnslaughtRebuild.Host/AUDIO.md](OnslaughtRebuild.Host/AUDIO.md) |
-| the earlier fixed-point rebuild (Core, Client, Godot, Headless) | [EARLIER-REBUILD.md](EARLIER-REBUILD.md); it cannot be built from a clean clone |
+| the earlier fixed-point rebuild (Core, Client, Godot, Headless) | [EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md); it cannot be built from a clean clone |
 
 ## Terms used in these documents
 
@@ -32,7 +32,7 @@ Where to read next:
 | Present | The point at which the game hands a finished frame to the display. The parity core is compared with recorded runs at every Present. |
 | Parity core | `OnslaughtRebuild.Parity`: the simulation. |
 | Host | `OnslaughtRebuild.Host`: the Godot project that runs the parity core and draws the game. |
-| Core, Client, Godot, Headless | The earlier fixed-point rebuild, kept as reference only ([EARLIER-REBUILD.md](EARLIER-REBUILD.md)). |
+| Core, Client, Godot, Headless | The earlier fixed-point rebuild, kept as reference only ([EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)). |
 | Onslaught CE (CE) | The native Linux and Windows port of the game, published as [onslaught-ce](https://github.com/dlprentice/onslaught-ce). |
 | PC24, PC53 | The x87 precision-control settings for a 24-bit and a 53-bit significand. The parity core's bounded matrix and pose arithmetic uses PC24; PC53 appears as a negative control in the tests. |
 | M5, M7 | Milestones in [PARITY.md](PARITY.md). M5 covers the win, the loss, the end-level data and the career save; M7 is the Godot host running the parity core. |
@@ -116,7 +116,7 @@ tapes played into the rebuild must give retail's probe values at every sample, f
 captures frame for frame, and the career saved after a win must be byte-identical to retail's. Milestones and pass
 criteria are in [PARITY.md](PARITY.md#proof-of-concept-milestones).
 
-The earlier Core ([EARLIER-REBUILD.md](EARLIER-REBUILD.md)) simulates in integer fixed point (millimetres, microradians) and cannot reproduce retail's
+The earlier Core ([EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)) simulates in integer fixed point (millimetres, microradians) and cannot reproduce retail's
 float state, so the parity path is a new assembly, `OnslaughtRebuild.Parity`: a floating-point C# reconstruction of the
 decompilation's simulation, with x87 24-bit numerics modelled to the measured bounds in [PARITY.md](PARITY.md), independent of the earlier Core. `OnslaughtRebuild.Parity`
 holds the retail tape harness today, run by the Parity suite (`npm run test:rebuild-parity`) against the references
@@ -149,7 +149,7 @@ box's answers, the save list) wait for `IFontMetrics` and are not modelled yet.
 ### The Godot host (M7)
 
 `OnslaughtRebuild.Host` is the successor host: a Godot 4.8 .NET project, built in code, that runs the parity core and
-draws it as retail's renderer does. It replaces `OnslaughtRebuild.Godot`, which is **reference only**: it is not part of the Parity or Host gates and is not extended; the earlier launcher can still build and run it (see [EARLIER-REBUILD.md](EARLIER-REBUILD.md)), and it stays (with Core and Client's earlier simulation) because the asset materializer, the
+draws it as retail's renderer does. It replaces `OnslaughtRebuild.Godot`, which is **reference only**: it is not part of the Parity or Host gates and is not extended; the earlier launcher can still build and run it (see [EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)), and it stays (with Core and Client's earlier simulation) because the asset materializer, the
 first-flight launcher, the static-mesh preview and capture/scoring tools still read its sources and recipes;
 pieces are copied into the Host only as needed, noting their origin. By default it renders one level-100
 Present; an experimental live mode (`HOST_LIVE=1`) runs level 100 from the parity core with ordinary input, or

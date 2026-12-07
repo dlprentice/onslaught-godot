@@ -1,8 +1,15 @@
 # onslaught-godot
 
-Status: parked proof of concept on Godot 4.8 beta4 (`main`) while Onslaught CE incremental releases ship; not a playable release
-Last updated: 2026-11-28 (documented NumPy dependency for the tools suite and the public host-checks runner)
+Status: PAUSED / FROZEN FOR LATER — intentionally paused on Godot 4.8 beta4 (`main`) while native Onslaught CE settles into maintenance mode; not a playable release
+Last updated: 2026-12-06 (clean freeze: pruned legacy reference projects to annotated tag `archive/pre-freeze-reference-projects-20261206`, moved historical parity logs to `docs/archive/`, kept live Parity + Host buildable and verified)
 Summary: a C# reimplementation of *Battle Engine Aquila* (Lost Toys, 2003) on Godot 4.8 .NET, compared Present by Present with recorded runs of the native port and with selected original-game recordings; how to build, test and contribute.
+
+> **Status: PAUSED / FROZEN FOR LATER**
+>
+> `onslaught-godot` is intentionally paused while native [Onslaught CE](https://github.com/dlprentice/onslaught-ce) settles into maintenance mode. It will be picked back up later as the modern-engine next generation.
+> - **Live code remains buildable and verified:** `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` remain cleanly buildable and testable on Godot 4.8 beta4 .NET and .NET 10.0.402.
+> - **Historical reference projects preserved in Git:** the 4 pre-freeze non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and the legacy `.slnx` files) were pruned from `main` and are preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
+> - **To play the game today**, use [Onslaught CE](https://github.com/dlprentice/onslaught-ce). Questions and ideas across the project go to [Onslaught CE Discussions](https://github.com/dlprentice/onslaught-ce/discussions).
 
 onslaught-godot rebuilds *Battle Engine Aquila* in C# on Godot 4.8 .NET. The goal is startup to exit 1:1 with the
 original game, with level 100 playable to completion. It has two parts:
@@ -12,17 +19,12 @@ original game, with level 100 playable to completion. It has two parts:
   [Onslaught CE](https://github.com/dlprentice/onslaught-ce) (the native port) and selected recorded runs of the original
   game; [PARITY.md](rebuild/PARITY.md) states each comparison's fields and Present bounds.
 - **The host** (`rebuild/OnslaughtRebuild.Host`): a Godot project, built in code, that runs the parity core and draws
-  the game; its drawing is being compared with the native port's frames part by part (milestone M7, in progress).
-
-It is not a playable release yet, and `onslaught-godot` is currently cleanly parked on Godot 4.8 beta4 (`main`) while
-[Onslaught CE](https://github.com/dlprentice/onslaught-ce) incremental releases ship. To play the game, use
-[Onslaught CE](https://github.com/dlprentice/onslaught-ce). Questions and ideas across the project go to
-[Onslaught CE Discussions](https://github.com/dlprentice/onslaught-ce/discussions).
+  the game; its drawing is being compared with the native port's frames part by part (milestone M7, paused).
 
 ## Where it stands
 
 [rebuild/PARITY.md](rebuild/PARITY.md) is the record; its dated measurements are in
-[rebuild/PARITY-LOG.md](rebuild/PARITY-LOG.md). In short:
+[docs/archive/PARITY-LOG.md](docs/archive/PARITY-LOG.md). In short:
 
 - A recorded whole game (new career, level 100 won, outro, debriefing, quit) equals the native port on every probe
   field at every Present, and the saved career and options file match the port's byte for byte.
@@ -52,10 +54,9 @@ dozens of paths for no gain.
 | --- | --- |
 | `rebuild/OnslaughtRebuild.Parity`, `.Parity.Tests` | the parity core and its suite; the public build route builds them and runs a selection of authored tests |
 | `rebuild/OnslaughtRebuild.Host` | the Godot host; the public build route builds it |
-| `rebuild/OnslaughtRebuild.Core`, `.Client`, `.Godot`, `.Headless` (and the Core and Client tests) | the earlier fixed-point rebuild, kept as reference only. It cannot be built from a clean clone: Core embeds assets materialized from your own game installation ([EARLIER-REBUILD.md](rebuild/EARLIER-REBUILD.md)), and the two `.slnx` files in `rebuild/` include it |
 | `rebuild/tools/` | the rebuild's tools: the retail oracle, the asset materializer, captures |
 | `rebuild/README.md`, `PARITY.md`, `PROVENANCE.md`, `DETERMINISM.md` | how to run the Host, what is measured, where code comes from, the determinism contract |
-| `rebuild/PARITY-LOG.md`, `PARITY-EARLIER-LANE.md`, `EARLIER-REBUILD.md` | the dated measurements, and the earlier fixed-point rebuild's contract table and overview |
+| `docs/archive/` | archived dated parity measurements ([PARITY-LOG.md](docs/archive/PARITY-LOG.md)) and the earlier fixed-point rebuild's contract table ([PARITY-EARLIER-LANE.md](docs/archive/PARITY-EARLIER-LANE.md)) and overview ([EARLIER-REBUILD.md](docs/archive/EARLIER-REBUILD.md)); the 4 earlier reference projects are preserved in tag `archive/pre-freeze-reference-projects-20261206` |
 | `references/Onslaught` | Stuart Gillam's GPL Onslaught project ([stuart73/Onslaught](https://github.com/stuart73/Onslaught)), pinned as a submodule through David's public fork [dlprentice/Onslaught](https://github.com/dlprentice/Onslaught) |
 | `tools/` | measurement and documentation tools the rebuild uses |
 | `tests_shared/fixtures/` | the one tracked career save, a test baseline |

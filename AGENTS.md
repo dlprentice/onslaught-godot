@@ -1,19 +1,23 @@
 # onslaught-godot: agent guide
 
-Status: active
-Last updated: 2026-11-28 (added host-checks to Host verification checklist)
+Status: PAUSED / FROZEN FOR LATER — intentionally paused while native Onslaught CE settles into maintenance mode
+Last updated: 2026-12-06 (clean freeze: pruned legacy reference projects to tag `archive/pre-freeze-reference-projects-20261206`, moved historical logs to `docs/archive/`, kept live Parity + Host buildable and verified)
 Summary: the rules for working in this repository, for people and automated agents alike.
 
+> **Status: PAUSED / FROZEN FOR LATER**
+>
+> `onslaught-godot` is intentionally paused while native [Onslaught CE](https://github.com/dlprentice/onslaught-ce) settles into maintenance mode, and will be picked back up later as the modern-engine next generation. Live `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` remain buildable and verified. The 4 earlier non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and legacy `.slnx` files) are preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
+
 - **What this is:** the C# Godot rebuild of *Battle Engine Aquila*. `rebuild/OnslaughtRebuild.Parity` is the simulation
-  owner and `rebuild/OnslaughtRebuild.Host` the presentation owner; Core, Client, Godot and Headless are reference
-  only and cannot be built from a clean clone ([rebuild/EARLIER-REBUILD.md](rebuild/EARLIER-REBUILD.md)): do not build
-  the `.slnx` files in `rebuild/`, which include them. Setup, the reference environment and the gates are in
+  owner and `rebuild/OnslaughtRebuild.Host` the presentation owner; the earlier fixed-point rebuild overview is archived in
+  [docs/archive/EARLIER-REBUILD.md](docs/archive/EARLIER-REBUILD.md) and its source projects are preserved in tag
+  `archive/pre-freeze-reference-projects-20261206`. Setup, the reference environment and the gates are in
   [rebuild/README.md](rebuild/README.md).
 - **Determinism:** the parity core must be deterministic given its inputs (the tape, the retail data and options files it
   reads as the game does, and the virtual clock). It must not read wall time, locale, environment or thread scheduling,
   and must have no presentation, process, network or GPU dependency ([rebuild/DETERMINISM.md](rebuild/DETERMINISM.md)).
   Tests compare it with recorded references Present by Present; a missing reference, an empty selection or a new
-  skip is not a pass. The contract is the intended behavior; passing tests establish only the exercised inputs and environments. For measured scope and open differences see [Parity](rebuild/PARITY.md) (dated measurements in its [log](rebuild/PARITY-LOG.md)); for audio evidence see [Audio](rebuild/OnslaughtRebuild.Host/AUDIO.md).
+  skip is not a pass. The contract is the intended behavior; passing tests establish only the exercised inputs and environments. For measured scope and open differences see [Parity](rebuild/PARITY.md) (dated measurements in its [log](docs/archive/PARITY-LOG.md)); for audio evidence see [Audio](rebuild/OnslaughtRebuild.Host/AUDIO.md).
 - **Evidence:** every behaviour claim cites a capture, a byte comparison, a focused test, or a pinned source file and
   line. Static evidence establishes identities and structures; only controlled runtime evidence establishes values.
 - **No game files, ever:** never commit the game's executables, data, saves (beyond the one tracked fixture),
