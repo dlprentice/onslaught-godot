@@ -35,14 +35,12 @@ Summary: the rules for working in this repository, for people and automated agen
   The runner targets Linux x86_64; Windows contributors use that README's WSL2 route. Enabling or installing WSL
   requires the approval of the machine's owner, which on a contributor's own computer is the contributor. WSL2 checks are Linux evidence; native Windows acceptance stays separate.
 - The live `rebuild/` is developed in this repository. Onslaught-Career-Editor's `rebuild/` was replaced with a pointer page on 2026-11-11 (the former frozen reference copy is archived at tag `archive/20261111-rebuild-frozen-copy` in that repository). Build and test here.
-- **Windowed runs on the maintainer's machine:** runs that open a window (Host runs and captures, and the `capture` and `run` commands of the earlier launcher, `rebuild/tools/first_flight.py`) never
+- **Windowed runs on the maintainer's machine:** runs that open a window (Host runs and captures) never
   open on a visible desktop: they go through an offscreen wrapper that renders on a hidden output, or through the engine's
   headless mode. The wrapper, its flags, the engine build and the capture folders are the machine's own and are set in the
   ignored `local-data/rebuild-env.sh`; for example
   `cd rebuild/OnslaughtRebuild.Host && HOST_PRESENT=150 HOST_CAPTURE=<capture file> <offscreen wrapper> --path .
   --qa local-data/qa/run --pass HOST_ --timeout 600 --done-marker '^HOST_CAPTURED' --done-grace 20 -- --audio-driver Dummy`.
-  The earlier launcher's retail inputs come from an ignored lab folder named by `BEA_LOCAL_LAB`; worktrees reuse it,
-  never a copy.
   Contributors elsewhere use their own headless or offscreen setup for automated runtime checks; a manual preview
   can use their own display. Public builds and authored tests need none of these desktop wrappers.
 - **Sandboxed builds:** MSBuild's worker nodes open named pipes in the temporary folder. In a sandbox whose `/tmp` is
@@ -57,4 +55,4 @@ Summary: the rules for working in this repository, for people and automated agen
 
 ## Cross-project progress
 
-The Toolkit's [definition of progress](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/GOAL.md#how-progress-is-measured) and [dated cross-project chart](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/PROGRAM.md#cross-project-progress-and-priorities) provide shared context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.
+The Toolkit's [definition of progress](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/GOAL.md#how-progress-is-measured) and [dated cross-project chart](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md#cross-project-progress-and-priorities) provide shared context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.

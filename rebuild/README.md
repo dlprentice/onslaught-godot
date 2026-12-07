@@ -122,7 +122,7 @@ decompilation's simulation, with x87 24-bit numerics modelled to the measured bo
 holds the retail tape harness today, run by the Parity suite (`npm run test:rebuild-parity`) against the references
 named by the variables above (`ONSLAUGHT_RETAIL_GOLDEN` holds the retail replay harness's tapes and golden probe
 traces). A route passes only when every probe matches at every sample with no frame offset. The earlier Headless
-replay (`npm run ref:headless-parity -- --tape <retail tape> --golden <retail probes>`) is reference only.
+replay (`OnslaughtRebuild.Headless`) was archived in git tag `archive/pre-freeze-reference-projects-20261206`.
 
 ### The front end's host contract
 
@@ -149,9 +149,7 @@ box's answers, the save list) wait for `IFontMetrics` and are not modelled yet.
 ### The Godot host (M7)
 
 `OnslaughtRebuild.Host` is the successor host: a Godot 4.8 .NET project, built in code, that runs the parity core and
-draws it as retail's renderer does. It replaces `OnslaughtRebuild.Godot`, which is **reference only**: it is not part of the Parity or Host gates and is not extended; the earlier launcher can still build and run it (see [EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)), and it stays (with Core and Client's earlier simulation) because the asset materializer, the
-first-flight launcher, the static-mesh preview and capture/scoring tools still read its sources and recipes;
-pieces are copied into the Host only as needed, noting their origin. By default it renders one level-100
+draws it as retail's renderer does. It replaces the earlier fixed-point `OnslaughtRebuild.Godot` prototype (along with the earlier `Core`, `Client`, and `Headless` projects and their `rebuild_gate.py`/`first_flight.py` scripts), which have been pruned from the live tree and preserved in annotated git tag `archive/pre-freeze-reference-projects-20261206` (see [EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)). By default it renders one level-100
 Present; an experimental live mode (`HOST_LIVE=1`) runs level 100 from the parity core with ordinary input, or
 replays `HOST_TAPE` using its virtual sound device. `HOST_TRACE` records the live trace. The whole-game mode
 (`HOST_LIVE=flow`) runs the game from boot to quit, front end and level, as [PARITY.md](PARITY.md) records (M7).
@@ -165,8 +163,6 @@ this checkout's ignored `local-data/`. If you install the engine yourself instea
 from that installation: it looks in `ONSLAUGHT_GAME_DIR`, else in the Linux Steam library's default folder
 (`~/.local/share/Steam/steamapps/common/Battle Engine Aquila`). The Host reads film headers from that installation. `FilmLibrary` can read a library of decoded films at
 `ONSLAUGHT_FILMS`, but no Host code calls `FilmLibrary.FromEnvironment`, so the film lines in the setup block below are optional preparation. Film preparation requires NumPy in the Python environment and FFmpeg with `ffprobe` on `PATH`.
-On Linux, `npm run prepare:rebuild-assets` (and the scripts that call it) writes the materialised game data under an
-ignored `rebuild-godot` folder outside tracked source (in the configured local lab directory, not under `local-data/`).
 Those game data and film assets are not included in the repository; its one tracked game-generated career fixture
 is described in [`tests_shared/fixtures/README.md`](../tests_shared/fixtures/README.md).
 

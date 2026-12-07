@@ -173,6 +173,6 @@ For questions and ideas across the project, use
 
 ## Long-term direction
 
-The shared [project goals](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/GOAL.md) and [program](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/PROGRAM.md) cover later HD assets, level and mission creation, modding and multiplayer. These are longer-term aims across the project; they do not establish that those features work in this rebuild.
+The shared [project goals](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/GOAL.md) and [program](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md) cover later HD assets, level and mission creation, modding and multiplayer. These are longer-term aims across the project; they do not establish that those features work in this rebuild.
 
 For this rebuild's measured status and open gaps, see [Parity](rebuild/PARITY.md). The [audio notes](rebuild/OnslaughtRebuild.Host/AUDIO.md) describe the sound evidence and its limits, and [Determinism](rebuild/DETERMINISM.md) describes the simulation contract.

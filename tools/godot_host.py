@@ -3,7 +3,7 @@
 """Shared installed-Godot engine discovery and owned-process support.
 
 The companion launches through companion_godot.py and the rebuild through
-rebuild/tools/first_flight.py. This module contains no rebuild, retail-data or
+Godot launchers (the earlier first_flight.py launcher is archived in tag archive/pre-freeze-reference-projects-20261206). This module contains no rebuild, retail-data or
 simulation dependencies.
 """
 from __future__ import annotations

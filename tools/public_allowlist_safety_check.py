@@ -240,10 +240,6 @@ RETAIL_TEXT_ALLOW_ANY_FILE: dict[str, str] = {
 }
 RETAIL_TEXT_ALLOW: dict[str, dict[str, str]] = {
     # --- code that locates the ignored lab folder by relative path (changing the string changes behaviour) ------
-    "rebuild/OnslaughtRebuild.Godot/FrontendCaptureRig.cs": {
-        "local-lab/retail-reference-pristine/level100-gameplay/manifest.json":
-            "the capture rig looks for the retail reference manifest in the ignored lab folder",
-    },
     "rebuild/tools/frontend-parity-plan.json": {
         "local-lab/retail-reference-pristine/nofmv-frontend-2026-07-26":
             "referenceRoot: the scorer resolves it against the repository root",
@@ -254,10 +250,6 @@ RETAIL_TEXT_ALLOW: dict[str, dict[str, str]] = {
     },
     "rebuild/tools/x87_oracle/x87_oracle.py": {
         "local-lab/third-party/msvc6-sp5-toolchain": "default location of the pinned toolchain in the ignored lab folder",
-    },
-    "rebuild/tools/first_flight_tests.py": {
-        "local-lab/startup-media": "the test checks the tool's default startup-media path",
-        "/home/someone/profile": "a synthetic profile path in a unit test; no real account",
     },
     # --- tools whose job is to treat the ignored lab folder specially --------------------------------------------
     "tools/md_link_check.py": {"local-lab/": "the scope note it prints says the ignored folder is invisible to the check"},

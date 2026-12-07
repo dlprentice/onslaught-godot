@@ -206,7 +206,7 @@ through `LevelSession`. The earlier launcher (`OnslaughtRebuild.Client`, referen
 exit when `--record-tape=/absolute/path.json` is set; the live Host does not. A mostly idle native session
 replayed twice on September 6; a substantial player walkthrough remains open, and its
 queue item (player-input replay tapes) is paused in the Toolkit's
-[PROGRAM.md](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/PROGRAM.md#paused).
+[PROGRAM.md](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md#paused).
 See [`README.md`](README.md) for recording commands.
 
 - `MaximumTapeBytes = 8 MiB`
