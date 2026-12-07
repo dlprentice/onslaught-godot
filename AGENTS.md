@@ -55,4 +55,4 @@ Summary: the rules for working in this repository, for people and automated agen
 
 ## Cross-project progress
 
-The Toolkit's [definition of progress](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/GOAL.md#how-progress-is-measured) and [dated cross-project chart](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md#cross-project-progress-and-priorities) provide shared context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.
+The Toolkit's [scope and goal](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/GOAL.md) and [maintenance program](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md) provide toolkit context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.
