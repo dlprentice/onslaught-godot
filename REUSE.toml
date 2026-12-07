@@ -20,11 +20,7 @@ path = [
     ".gitattributes",
     ".gitignore",
     ".gitmodules",
-    ".node-version",
-    ".nvmrc",
     "global.json",
-    "package.json",
-    "package-lock.json",
     "REUSE.toml",
 ]
 SPDX-FileCopyrightText = "David Prentice and onslaught-godot contributors"

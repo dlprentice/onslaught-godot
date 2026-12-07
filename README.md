@@ -1,7 +1,7 @@
 # onslaught-godot
 
 Status: PAUSED / FROZEN FOR LATER — intentionally paused on Godot 4.8 beta4 (`main`) while native Onslaught CE settles into maintenance mode; not a playable release
-Last updated: 2026-12-06 (clean freeze: pruned legacy reference projects to annotated tag `archive/pre-freeze-reference-projects-20261206`, moved historical parity logs to `docs/archive/`, kept live Parity + Host buildable and verified)
+Last updated: 2026-12-07 (freeze polish: replaced zero-JS Node wrapper with `tools/check.py`, updated `onslaught-toolkit` links)
 Summary: a C# reimplementation of *Battle Engine Aquila* (Lost Toys, 2003) on Godot 4.8 .NET, compared Present by Present with recorded runs of the native port and with selected original-game recordings; how to build, test and contribute.
 
 > **Status: PAUSED / FROZEN FOR LATER**
@@ -72,7 +72,7 @@ Linux terminal. Keep the checkout under its Linux home directory, such as `~/src
 Run the setup, build and authored-test commands below inside that Linux terminal.
 
 The public setup route targets Linux x86_64. Start with Python 3.11 or newer with `venv` and pip; the Python tools suite needs
-Pillow and NumPy. The npm shortcuts also need Node 26 and npm 11.19 or later in the 11.x series (`package.json`). The setup
+Pillow and NumPy. The setup
 command installs the pinned .NET 10.0.402 SDK and Godot 4.8 beta4 .NET into this checkout's ignored `local-data/`.
 Your distribution must provide the native dependencies described in Microsoft's
 [Linux installation guidance](https://learn.microsoft.com/en-us/dotnet/core/install/linux#manual-installation).
@@ -92,7 +92,7 @@ python tools/public_build.py setup
 python tools/public_build.py build
 python tools/public_build.py test
 python tools/public_build.py host-checks
-npm run test:tools && npm run test:docs && npm run test:safety
+python3 tools/check.py tools docs safety
 ```
 
 These produce Linux build and authored-test results, including when run under WSL2. Native Windows builds and
@@ -115,10 +115,10 @@ python tools/public_build.py test --filter FullyQualifiedName~OnslaughtRebuild.P
 ```
 
 The runner rejects empty selections, skipped selected tests and failures, and prints its local log/report folder.
-`npm run build`, `npm run test:authored`, `npm run test:host-checks` and `npm run setup:toolchain` are shortcuts for these Python commands.
+`python3 tools/check.py` is a convenience runner for `docs`, `safety`, `tools`, `build`, `authored`, and `host-checks` (no Node.js required).
 The tools suite also has retail-corpus checks that report skips when those corpora are absent.
 
-`npm test` is the separate full Parity project, run through the terminal's `dotnet` command. Setup leaves the
+The separate full Parity project is run through the terminal's `dotnet` command. Setup leaves the
 terminal's environment unchanged. When you have configured the [reference inputs](rebuild/README.md#working-lane),
 the public local SDK can supply that command from the repository root:
 
@@ -127,7 +127,7 @@ export DOTNET_ROOT="$PWD/local-data/toolchains/rebuild/dotnet"
 export DOTNET_ROOT_X64="$DOTNET_ROOT"
 export PATH="$DOTNET_ROOT:$PATH"
 dotnet --version                         # the pinned 10.0.402 SDK
-npm test
+dotnet test rebuild/OnslaughtRebuild.Parity.Tests/OnslaughtRebuild.Parity.Tests.csproj --nologo
 ```
 
 This full suite uses your configured reference, MSBuild and NuGet environment; it does not inherit the public
@@ -167,12 +167,12 @@ For questions and ideas across the project, use
   ported from.
 - [onslaught-preservation](https://github.com/dlprentice/onslaught-preservation): the game's documentation (formats,
   mechanics, levels).
-- [Onslaught-Career-Editor](https://github.com/dlprentice/Onslaught-Career-Editor) (the Toolkit): Onslaught Companion,
+- [onslaught-toolkit](https://github.com/dlprentice/onslaught-toolkit) (the Toolkit): Onslaught Companion,
   the app for saves, settings and lore, and the project's goal and plan.
 - [Stuart Gillam’s GPL Onslaught project](https://github.com/stuart73/Onslaught).
 
 ## Long-term direction
 
-The shared [project goals](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/GOAL.md) and [program](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md) cover later HD assets, level and mission creation, modding and multiplayer. These are longer-term aims across the project; they do not establish that those features work in this rebuild.
+The shared [project goals](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/GOAL.md) and [program](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md) cover later HD assets, level and mission creation, modding and multiplayer. These are longer-term aims across the project; they do not establish that those features work in this rebuild.
 
 For this rebuild's measured status and open gaps, see [Parity](rebuild/PARITY.md). The [audio notes](rebuild/OnslaughtRebuild.Host/AUDIO.md) describe the sound evidence and its limits, and [Determinism](rebuild/DETERMINISM.md) describes the simulation contract.

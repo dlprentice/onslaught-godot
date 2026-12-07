@@ -37,7 +37,7 @@ measured scope. Cross-host comparisons need their own evidence.
   `InspectReadsTheRunOnlyWhileItIsParkedAndChangesNothing`). Reads retail's render makes that touch the game (the HUD's
   objective points and target choice, `WorldRender.RenderHud`) run in the core's render pass, as retail makes them.
 
-The sections below are the earlier Core's contract (fixed-point, `OnslaughtRebuild.Core`), kept as reference.
+The sections below are the earlier Core's contract (fixed-point, `OnslaughtRebuild.Core`, `OnslaughtRebuild.Headless`, `OnslaughtRebuild.Client`), kept as reference; those reference projects moved out of `main` to annotated git tag `archive/pre-freeze-reference-projects-20261206`.
 
 ## The fixed step
 
@@ -206,7 +206,7 @@ through `LevelSession`. The earlier launcher (`OnslaughtRebuild.Client`, referen
 exit when `--record-tape=/absolute/path.json` is set; the live Host does not. A mostly idle native session
 replayed twice on September 6; a substantial player walkthrough remains open, and its
 queue item (player-input replay tapes) is paused in the Toolkit's
-[PROGRAM.md](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md#paused).
+[PROGRAM.md](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md#cross-project-progress-and-priorities).
 See [`README.md`](README.md) for recording commands.
 
 - `MaximumTapeBytes = 8 MiB`

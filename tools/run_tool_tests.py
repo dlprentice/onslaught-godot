@@ -50,9 +50,9 @@ SUITES: tuple[tuple[str, ...], ...] = (
     ("rebuild/tools/x87_oracle/x87_oracle_tests.py",),
 )
 
-# Tracked *_tests.py scripts intentionally run outside `npm run test:tools`, with the reason.
+# Tracked *_tests.py scripts intentionally run outside `python3 tools/check.py tools`, with the reason.
 SEPARATE_TEST_SUITES: dict[str, str] = {
-    "tools/godot_host_tests.py": "run by npm run test:godot-host",
+    "tools/godot_host_tests.py": "run directly via python3 tools/godot_host_tests.py",
     "rebuild/tools/live_audio_context_tests.py": "C# compiler harness requiring --parity-dll and dotnet",
     "rebuild/tools/live_audio_focus_tests.py": "C# compiler harness requiring dotnet and git baseline history",
 }

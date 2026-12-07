@@ -1,7 +1,7 @@
 # Contributing
 
-Status: active
-Last updated: 2026-11-28 (updated tools requirements, host-checks runner and authored Parity test list)
+Status: PAUSED / FROZEN FOR LATER
+Last updated: 2026-12-07 (synced freeze status, onslaught-toolkit links, and Python check runner)
 Summary: where each kind of work belongs, how to propose a change to the rebuild, the gate it has to pass, and the licence of contributions.
 
 Thank you for your interest. Please read this before opening an issue or a pull request. Everyone taking part is
@@ -22,7 +22,7 @@ reviews and merges pull requests here (no response time is promised). The short 
 - How the game works (file formats, saves, mechanics, levels, engine):
   [onslaught-preservation](https://github.com/dlprentice/onslaught-preservation).
 - The Companion (saves, backups, settings, lore, music) and the program's goals and plan:
-  [Onslaught-Career-Editor](https://github.com/dlprentice/Onslaught-Career-Editor). Its `rebuild/` folder is a pointer
+  [onslaught-toolkit](https://github.com/dlprentice/onslaught-toolkit). Its `rebuild/` folder is a pointer
   page (the former frozen copy was removed on 2026-11-11 and archived at tag `archive/20261111-rebuild-frozen-copy`):
   rebuild work comes here.
 - The [Onslaught](https://github.com/dlprentice/Onslaught) and
@@ -30,7 +30,7 @@ reviews and merges pull requests here (no response time is promised). The short 
   contribution targets.
 
 The full map, with how each repository takes pull requests, is
-[Where to contribute](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/CONTRIBUTING.md#where-to-contribute).
+[Where to contribute](https://github.com/dlprentice/onslaught-ce/blob/main/CONTRIBUTING.md#where-to-contribute).
 Questions and ideas: https://github.com/dlprentice/onslaught-ce/discussions.
 Security problems go through [SECURITY.md](SECURITY.md); [REUSE.toml](REUSE.toml) says which licence covers which files.
 
@@ -43,8 +43,8 @@ Security problems go through [SECURITY.md](SECURITY.md); [REUSE.toml](REUSE.toml
 - [rebuild/DETERMINISM.md](rebuild/DETERMINISM.md) and [rebuild/PROVENANCE.md](rebuild/PROVENANCE.md): the simulation contract,
   and where each unit of code comes from.
 - [docs/archive/EARLIER-REBUILD.md](docs/archive/EARLIER-REBUILD.md): the earlier fixed-point rebuild (`OnslaughtRebuild.Core`, `Client`,
-  `Godot`, `Headless`). It is reference only and cannot be built from a clean clone, so a change to the Parity core or the Host
-  never needs it. Do not build the two `.slnx` files in `rebuild/`: both include it.
+  `Godot`, `Headless`). It was pruned from `main` and archived at tag `archive/pre-freeze-reference-projects-20261206`, so a change to the Parity core or the Host
+  never needs it.
 
 ## Where to start
 
@@ -59,7 +59,7 @@ There is no hosted CI, so the checks below are yours to run and report. What you
 | You are changing | You need | Run before the pull request |
 | --- | --- | --- |
 | Text or links (Markdown) | Git and Python 3.11 or newer; no game, Godot or .NET | `git diff --check`, `python3 tools/md_link_check.py --check-only`, `python3 tools/doc_header_check.py` |
-| Python tools (`tools/`, `rebuild/tools/`) | The above plus Pillow and NumPy (`python -m pip install Pillow numpy`) | `npm run test:tools`, or the affected `*_tests.py` directly |
+| Python tools (`tools/`, `rebuild/tools/`) | The above plus Pillow and NumPy (`python -m pip install Pillow numpy`) | `python3 tools/check.py tools`, or the affected `*_tests.py` directly |
 | Parity core or Host (C#) | Linux x86_64 or WSL2, then `python tools/public_build.py setup`; no game for the authored tests | `python tools/public_build.py build`, `python tools/public_build.py host-checks` (for Host changes) and `python tools/public_build.py test --filter ...` for the affected tests |
 | Anything that runs the game or compares with recordings | Your own copy of *Battle Engine Aquila*; the recorded references stay with the maintainers | List the checks you could not run in the pull request |
 | Any new file | Nothing more | `python3 tools/public_allowlist_safety_check.py --include-submodules` |
@@ -89,8 +89,8 @@ class has at least one test that is gated on game data, recordings, native-port 
 a class can still fail for other reasons, and a new test can change its group, so check the gating attributes in the
 class you filter on.
 
-The `npm run` forms of the documentation and safety checks (`npm run test:docs`, `npm run test:safety`) need Node 26
-and are equivalent; the [README](README.md#building-and-testing) has the full setup.
+`python3 tools/check.py` runs the `docs`, `safety`, `tools`, `build`, `authored`, and `host-checks` targets directly
+in Python (no Node.js required); the [README](README.md#building-and-testing) has the full setup.
 
 A new or edited Markdown file starts, after its title, with `Status:`, `Last updated:` (or `Date:`) and `Summary:` lines;
 a finding that quotes a retail address also carries `Evidence:` and a `Specimen:` line naming the file and the start of
@@ -145,10 +145,10 @@ merge. Reference validation remains pending until then; passing authored tests d
   [rebuild/README.md](rebuild/README.md) describes. A missing reference, an empty test selection or a new skip is not a
   pass. The parity core stays deterministic given its inputs ([rebuild/DETERMINISM.md](rebuild/DETERMINISM.md)): no
   wall time, locale, environment, threads, presentation, network or GPU.
-- **Host changes** (`rebuild/OnslaughtRebuild.Host`) must build (`npm run build`), pass `npm run test:host-checks`, and keep the
+- **Host changes** (`rebuild/OnslaughtRebuild.Host`) must build (`python3 tools/check.py build`), pass `python3 tools/check.py host-checks`, and keep the
   Parity suite passing.
-- **Documentation and tools** pass `npm run test:docs`, and `npm run test:tools` for tool changes.
-- **New files** pass `npm run test:safety`, which checks that no game material is tracked.
+- **Documentation and tools** pass `python3 tools/check.py docs`, and `python3 tools/check.py tools` for tool changes.
+- **New files** pass `python3 tools/check.py safety`, which checks that no game material is tracked.
 - C# only, built in code: no `.gd` files and no editor-authored scenes or resources. Units that adapt Stuart Gillam's
   source are recorded in [rebuild/PROVENANCE.md](rebuild/PROVENANCE.md).
 

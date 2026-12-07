@@ -1,7 +1,7 @@
 # Onslaught Rebuild
 
 Status: active proof of concept — the Parity core and the Host; the earlier fixed-point rebuild is reference only
-Last updated: 2026-11-28 (documented HOST_CHECKS=input and added test:host-checks to the working-lane verification block)
+Last updated: 2026-12-07 (replaced npm shortcuts with `tools/check.py` and updated `onslaught-toolkit` links)
 Summary: how to build, test and run the Godot/C# rebuild of *Battle Engine Aquila*: its floating-point parity core and the Godot host, and where the earlier fixed-point rebuild, the evidence and the contracts are kept.
 
 The rebuild's goal is startup to exit 1:1 with retail, with level 100 playable to completion. What is measured, and the
@@ -44,7 +44,7 @@ Where to read next:
 | MSL | The `.msl` mission-script files, such as `LevelScript.msl`, materialized locally with the other inputs. |
 | Federation Aquila | The released battle-engine model that Level 100 draws; its walker, jet and cockpit meshes are local inputs. |
 | Reference-bearing check | A check that needs recorded runs kept outside this repository; only a maintainer can run it. |
-| The Toolkit | The [Onslaught-Career-Editor](https://github.com/dlprentice/Onslaught-Career-Editor) repository: the Companion app, its tools and the project's goal and plan. |
+| The Toolkit | The [onslaught-toolkit](https://github.com/dlprentice/onslaught-toolkit) repository: the Companion app, its tools and the project's goal and plan. |
 | frame | One fixed 20 Hz simulation step. |
 | falsifier | The check that would disprove a stated claim. |
 | RED, restored, GREEN | A mutation made the named test fail, the owner was restored byte-identical, and the test passed again. |
@@ -56,7 +56,7 @@ Where to read next:
 ## Working lane
 
 - The rebuild is developed in this repository (onslaught-godot) since 2026-10-22: work goes on a branch and merges into
-  `main` when its gate passes. Onslaught-Career-Editor's `rebuild/` was replaced with a pointer page on 2026-11-11
+  `main` when its gate passes. `onslaught-toolkit`'s `rebuild/` was replaced with a pointer page on 2026-11-11
   (the former frozen reference copy is archived at tag `archive/20261111-rebuild-frozen-copy`).
   Build, test and develop the live Parity core and Host in this repository.
 - Builds, test runs and captures happen in a clone on an internal disk (or a worktree of it), never in a checkout on
@@ -95,16 +95,13 @@ export DOTNET_ROOT_X64="$DOTNET_ROOT"
 export PATH="$DOTNET_ROOT:$PATH"
 dotnet --version                         # the pinned 10.0.402 SDK installed by public setup
 dotnet test rebuild/OnslaughtRebuild.Parity.Tests --logger 'console;verbosity=normal'
-npm run build
-npm run test:host-checks
-npm run -s test:docs && npm run -s test:safety
+python3 tools/check.py build host-checks docs safety
 ```
 
 Create `local-data/rebuild-env.sh` yourself with the paths of your reference datasets if you use that example; it
 is not supplied by setup. The SDK exports select the public local installation. The full Parity command still uses
 the caller's configured reference, MSBuild and NuGet environment; the public runner's isolated environment is
-scoped to its own build/authored-test subprocesses. `npm test` runs that same full Parity project through `dotnet`
-on the configured `PATH`. Tests whose game or recorded-reference inputs are absent report skips;
+scoped to its own build/authored-test subprocesses. Tests whose game or recorded-reference inputs are absent report skips;
 a missing reference, an empty selection or a new skip is not a pass for the required comparison. The references are
 not in the repository; [PARITY.md](PARITY.md) records what each measurement covers and what remains open.
 
@@ -119,7 +116,7 @@ criteria are in [PARITY.md](PARITY.md#proof-of-concept-milestones).
 The earlier Core ([EARLIER-REBUILD.md](../docs/archive/EARLIER-REBUILD.md)) simulates in integer fixed point (millimetres, microradians) and cannot reproduce retail's
 float state, so the parity path is a new assembly, `OnslaughtRebuild.Parity`: a floating-point C# reconstruction of the
 decompilation's simulation, with x87 24-bit numerics modelled to the measured bounds in [PARITY.md](PARITY.md), independent of the earlier Core. `OnslaughtRebuild.Parity`
-holds the retail tape harness today, run by the Parity suite (`npm run test:rebuild-parity`) against the references
+holds the retail tape harness today, run by the Parity suite (`dotnet test rebuild/OnslaughtRebuild.Parity.Tests`) against the references
 named by the variables above (`ONSLAUGHT_RETAIL_GOLDEN` holds the retail replay harness's tapes and golden probe
 traces). A route passes only when every probe matches at every sample with no frame offset. The earlier Headless
 replay (`OnslaughtRebuild.Headless`) was archived in git tag `archive/pre-freeze-reference-projects-20261206`.
@@ -179,7 +176,7 @@ export ONSLAUGHT_GAME_DIR="/path/to/Battle Engine Aquila"
 export ONSLAUGHT_FILMS="$PWD/local-data/films"
 python -m pip install numpy
 python rebuild/tools/materialize_films.py "$ONSLAUGHT_FILMS" --game-dir "$ONSLAUGHT_GAME_DIR"
-npm run run:host                                        # builds and runs the whole game (HOST_LIVE=flow)
+python3 tools/check.py build && (cd rebuild/OnslaughtRebuild.Host && HOST_LIVE=${HOST_LIVE-flow} DOTNET_ROLL_FORWARD=${DOTNET_ROLL_FORWARD-LatestMinor} "${GODOT:-godot}" --path .)
 ```
 
 `DOTNET_ROOT` and `DOTNET_ROOT_X64` make the local runtime available to the Godot .NET engine; `PATH` also selects
@@ -188,7 +185,7 @@ that SDK for direct `dotnet` commands in this terminal. These exports apply to t
 The materializer's first argument is the output folder. It uses `--game-dir` for the installation and does not read
 `ONSLAUGHT_GAME_DIR`; passing it explicitly also works for installations outside Steam's default library.
 
-`run:host` opens the experimental whole-game preview with keyboard input. That `HOST_LIVE=flow` route does not
+That command opens the experimental whole-game preview with keyboard input. That `HOST_LIVE=flow` route does not
 use the opt-in live audio adapter: a level can stop at an unsupported sound operation (the incoming-missile warning
 is one reproduced case).
 The whole-game preview does not yet admit physical mouse input; its career and options writes stay in memory and

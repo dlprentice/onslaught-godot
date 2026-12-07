@@ -21,7 +21,7 @@ Summary: the rules for working in this repository, for people and automated agen
 - **Evidence:** every behaviour claim cites a capture, a byte comparison, a focused test, or a pinned source file and
   line. Static evidence establishes identities and structures; only controlled runtime evidence establishes values.
 - **No game files, ever:** never commit the game's executables, data, saves (beyond the one tracked fixture),
-  captures, byte dumps, decompiler output or instruction listings. `npm run test:safety` checks the boundary.
+  captures, byte dumps, decompiler output or instruction listings. `python3 tools/check.py safety` checks the boundary.
 - **Code:** C# only, built in code: no `.gd` files, no editor-authored scenes or resources, shader source in C#
   strings. Tooling is Python.
 - **Licence:** GPL-3.0-only ([LICENSE](LICENSE), [REUSE.toml](REUSE.toml)); units adapting Stuart Gillam's source are
@@ -34,7 +34,7 @@ Summary: the rules for working in this repository, for people and automated agen
   [README](README.md#building-and-testing); the application itself still sends nothing.
   The runner targets Linux x86_64; Windows contributors use that README's WSL2 route. Enabling or installing WSL
   requires the approval of the machine's owner, which on a contributor's own computer is the contributor. WSL2 checks are Linux evidence; native Windows acceptance stays separate.
-- The live `rebuild/` is developed in this repository. Onslaught-Career-Editor's `rebuild/` was replaced with a pointer page on 2026-11-11 (the former frozen reference copy is archived at tag `archive/20261111-rebuild-frozen-copy` in that repository). Build and test here.
+- The live `rebuild/` is developed in this repository. `onslaught-toolkit`'s `rebuild/` was replaced with a pointer page on 2026-11-11 (the former frozen reference copy is archived at tag `archive/20261111-rebuild-frozen-copy` in that repository). Build and test here.
 - **Windowed runs on the maintainer's machine:** runs that open a window (Host runs and captures) never
   open on a visible desktop: they go through an offscreen wrapper that renders on a hidden output, or through the engine's
   headless mode. The wrapper, its flags, the engine build and the capture folders are the machine's own and are set in the
@@ -46,8 +46,8 @@ Summary: the rules for working in this repository, for people and automated agen
 - **Sandboxed builds:** MSBuild's worker nodes open named pipes in the temporary folder. In a sandbox whose `/tmp` is
   read-only every worker aborts (SIGABRT, one core dump each). Give a sandboxed build a writable private `/tmp` (or
   `TMPDIR`), or build with `-m:1 -nodeReuse:false -p:UseSharedCompilation=false`.
-- **Done means:** the smallest gate that could falsify the change passed (docs: `npm run test:docs`; tools: the
-  affected `_tests.py`; rebuild code: the affected Parity tests, then the Parity suite, the Host build and `npm run test:host-checks` for Host changes).
+- **Done means:** the smallest gate that could falsify the change passed (docs: `python3 tools/check.py docs`; tools: the
+  affected `_tests.py`; rebuild code: the affected Parity tests, then the Parity suite, the Host build and `python3 tools/check.py host-checks` for Host changes).
   For a public contribution, run the available authored/build checks and list unavailable reference gates in the
   pull request as [CONTRIBUTING.md](CONTRIBUTING.md#the-gate) describes. Preparing that pull request does not require
   private access; maintainers complete the required reference gates on its proposed commit before merge.
@@ -55,4 +55,4 @@ Summary: the rules for working in this repository, for people and automated agen
 
 ## Cross-project progress
 
-The Toolkit's [definition of progress](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/GOAL.md#how-progress-is-measured) and [dated cross-project chart](https://github.com/dlprentice/Onslaught-Career-Editor/blob/main/docs/PROGRAM.md#cross-project-progress-and-priorities) provide shared context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.
+The Toolkit's [definition of progress](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/GOAL.md#how-progress-is-measured) and [dated cross-project chart](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md#cross-project-progress-and-priorities) provide shared context, subject to the maintainer's current direction. This repository's [parity record](rebuild/PARITY.md) owns the Godot rebuild's measured evidence and limitations.
