@@ -8,7 +8,7 @@ Summary: the rules for working in this repository, for people and automated agen
 >
 > `onslaught-godot` is in active development as the modern Godot 4.8 Forward+ remaster lane alongside native [Onslaught CE](https://github.com/dlprentice/onslaught-ce). Live `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` build and test on Godot 4.8 beta4 .NET and .NET 10.0.402. The 4 earlier non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and legacy `.slnx` files) remain preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
 
-- **What this is:** the C# Godot rebuild of *Battle Engine Aquila*. `rebuild/OnslaughtRebuild.Parity` is the simulation
+- **What this is:** Read any ancestor `AGENTS.md` files above this Git root first. This is the C# Godot rebuild of *Battle Engine Aquila*. `rebuild/OnslaughtRebuild.Parity` is the simulation
   owner and `rebuild/OnslaughtRebuild.Host` the presentation owner; the earlier fixed-point rebuild overview is archived in
   [docs/archive/EARLIER-REBUILD.md](docs/archive/EARLIER-REBUILD.md) and its source projects are preserved in tag
   `archive/pre-freeze-reference-projects-20261206`. Setup, the reference environment and the gates are in
