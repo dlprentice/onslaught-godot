@@ -223,10 +223,11 @@ public static class WaterView
         using Godot.Collections.Array arrays = st.CommitToArrays();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
+        ShaderMaterial? rmat = null;
         if (remaster is not null)
         {
             _remasterShader ??= new Shader { Code = RemasterShader };
-            var rmat = new ShaderMaterial { Shader = _remasterShader, RenderPriority = 1 };
+            rmat = new ShaderMaterial { Shader = _remasterShader, RenderPriority = 1 };
             rmat.SetShaderParameter("caustic", causticTex);
             rmat.SetShaderParameter("reflection", reflectionTex);
             rmat.SetShaderParameter("water_colour", Bytes(terrain.WaterColour, 1 / 255f));
@@ -238,13 +239,35 @@ public static class WaterView
         return new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "Water" };
     }
 
+    private static (MeshInstance3D Node, ShaderMaterial ClassicMaterial, ShaderMaterial? RemasterMaterial) BuildWithMaterials(
+        TerrainTexture terrain, float level, TextureLibrary textures, FVector camPos, FMatrix camOri, float angle2,
+        HaloRemaster? remaster)
+    {
+        MeshInstance3D node = Build(terrain, level, textures, camPos, camOri, angle2, remaster);
+        var mesh = (ArrayMesh)node.Mesh!;
+        // Capture both materials explicitly so Classic is owned/disposed and kept in sync even when starting in Remastered mode.
+        ShaderMaterial classicMat;
+        ShaderMaterial? remasterMat = null;
+        if (remaster is not null && remaster.TryGetSurfaceMaterials(mesh, 0, out Material? c, out Material? r))
+        {
+            classicMat = (ShaderMaterial)c!;
+            remasterMat = r as ShaderMaterial;
+        }
+        else
+        {
+            classicMat = (ShaderMaterial)mesh.SurfaceGetMaterial(0);
+        }
+        return (node, classicMat, remasterMat);
+    }
+
     /// <summary>One camera-centred grid; only its placement and shader offsets change during live play.</summary>
     public static LiveView CreateLive(TerrainTexture terrain, float level, TextureLibrary textures, FVector camPos,
         FMatrix camOri, float angle2, HaloRemaster? remaster = null)
     {
         // Bake the fixed level and local grid once. Snapshot Build continues to bake world positions exactly as before.
-        MeshInstance3D node = Build(terrain, level, textures, new FVector(0, 0, 0), camOri, angle2, remaster);
-        var live = new LiveView(node);
+        (MeshInstance3D node, ShaderMaterial classicMat, ShaderMaterial? remasterMat) =
+            BuildWithMaterials(terrain, level, textures, new FVector(0, 0, 0), camOri, angle2, remaster);
+        var live = new LiveView(node, classicMat, remasterMat);
         live.Update(camPos, camOri, angle2);
         return live;
     }
@@ -252,14 +275,16 @@ public static class WaterView
     public sealed class LiveView : IDisposable
     {
         private readonly ArrayMesh _mesh;
-        private readonly ShaderMaterial _material;
+        private readonly ShaderMaterial _classicMaterial;
+        private readonly ShaderMaterial? _remasterMaterial;
         private bool _disposed;
 
-        internal LiveView(MeshInstance3D node)
+        internal LiveView(MeshInstance3D node, ShaderMaterial classicMaterial, ShaderMaterial? remasterMaterial)
         {
             Node = node;
             _mesh = (ArrayMesh)node.Mesh!;
-            _material = (ShaderMaterial)_mesh.SurfaceGetMaterial(0);
+            _classicMaterial = classicMaterial;
+            _remasterMaterial = remasterMaterial;
         }
 
         public MeshInstance3D Node { get; }
@@ -269,18 +294,15 @@ public static class WaterView
             ObjectDisposedException.ThrowIf(_disposed, this);
             Node.Position = Host.ToGodot(new FVector(camPos.X, camPos.Y, 0));
             (Vector2 o0, Vector2 o1, Vector2 o2) = Offsets(camPos, camOri, angle2);
-            if (_mesh.SurfaceGetMaterial(0) is ShaderMaterial active)
+            if (GodotObject.IsInstanceValid(_classicMaterial))
             {
-                active.SetShaderParameter("o0", o0);
-                active.SetShaderParameter("o1", o1);
-                active.SetShaderParameter("o2", o2);
-                active.SetShaderParameter("water_phase", angle2);
+                _classicMaterial.SetShaderParameter("o0", o0);
+                _classicMaterial.SetShaderParameter("o1", o1);
+                _classicMaterial.SetShaderParameter("o2", o2);
             }
-            if (!ReferenceEquals(_mesh.SurfaceGetMaterial(0), _material))
+            if (_remasterMaterial is not null && GodotObject.IsInstanceValid(_remasterMaterial))
             {
-                _material.SetShaderParameter("o0", o0);
-                _material.SetShaderParameter("o1", o1);
-                _material.SetShaderParameter("o2", o2);
+                _remasterMaterial.SetShaderParameter("water_phase", angle2);
             }
         }
 
@@ -300,7 +322,8 @@ public static class WaterView
 
             _mesh.SurfaceSetMaterial(0, null);
             _mesh.Dispose();
-            if (GodotObject.IsInstanceValid(_material)) _material.Dispose();
+            // Remaster material is owned and disposed by HaloRemaster; LiveView owns Classic material.
+            if (GodotObject.IsInstanceValid(_classicMaterial)) _classicMaterial.Dispose();
         }
     }
 

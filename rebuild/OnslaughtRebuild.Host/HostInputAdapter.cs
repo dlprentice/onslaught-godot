@@ -22,6 +22,18 @@ public sealed class HostInputAdapter(PlatformInput platform, DirectInputMouse de
     public bool Focused { get; private set; }
     public int PendingEvents => _pending.Count;
     public long AcceptedEvents { get; private set; }
+    /// <summary>Live viewport/window size mapped onto the 640x480 retail client space.</summary>
+    public Vector2 ClientWindowSize { get; set; } = new(640, 480);
+
+    private (double X, double Y) MapClientPosition(Vector2 pos)
+    {
+        float w = ClientWindowSize.X, h = ClientWindowSize.Y;
+        if (w > 0 && h > 0 && (MathF.Abs(w - 640f) > 0.5f || MathF.Abs(h - 480f) > 0.5f))
+        {
+            return (pos.X * (640.0 / w), pos.Y * (480.0 / h));
+        }
+        return (pos.X, pos.Y);
+    }
 
     private enum Kind { Key, Motion, Button, Wheel }
     private readonly record struct PendingEvent(Kind Kind, int A = 0, int B = 0, bool Down = false,
@@ -36,9 +48,9 @@ public sealed class HostInputAdapter(PlatformInput platform, DirectInputMouse de
     {
         InputEventKey key => QueueKey(key.PhysicalKeycode, key.Location, key.Pressed, menuNavigationEnabled),
         InputEventMouseMotion motion => QueueMotion(motion.ScreenRelative.X, motion.ScreenRelative.Y,
-            motion.Position.X, motion.Position.Y, menuNavigationEnabled),
+            MapClientPosition(motion.Position).X, MapClientPosition(motion.Position).Y, menuNavigationEnabled),
         InputEventMouseButton button => QueueButton(button.ButtonIndex, button.Pressed && !button.Canceled,
-            button.Position.X, button.Position.Y, button.Factor, menuNavigationEnabled),
+            MapClientPosition(button.Position).X, MapClientPosition(button.Position).Y, button.Factor, menuNavigationEnabled),
         _ => false,
     };
 

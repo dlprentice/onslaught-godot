@@ -105,6 +105,29 @@ public sealed class HaloRemaster : IDisposable
         switcher(IsRemastered);
     }
 
+    public bool TryGetSurfaceMaterials(ArrayMesh mesh, int surface, out Material? classic, out Material? remastered)
+    {
+        for (int i = _surfaces.Count - 1; i >= 0; i--)
+        {
+            var b = _surfaces[i];
+            if (ReferenceEquals(b.Mesh, mesh) && b.Surface == surface)
+            {
+                classic = b.Classic;
+                remastered = b.Remaster;
+                return true;
+            }
+        }
+        classic = null;
+        remastered = null;
+        return false;
+    }
+
+    private static Basis SafeLookingAt(Vector3 dir)
+    {
+        Vector3 up = Mathf.Abs(dir.Dot(Vector3.Up)) > 0.99f ? Vector3.Forward : Vector3.Up;
+        return Basis.LookingAt(dir, up);
+    }
+
     public void AttachWorld(Node3D world, TerrainTexture terrain)
     {
         Vector3 lightDir = SunLightDirection(terrain);
@@ -113,7 +136,7 @@ public sealed class HaloRemaster : IDisposable
         _sunLight = new DirectionalLight3D
         {
             Name = "RemasterSunLight",
-            Basis = Basis.LookingAt(lightDir, Vector3.Up),
+            Basis = SafeLookingAt(lightDir),
             LightColor = new Color(1.0f, 0.88f, 0.68f),
             LightEnergy = 1.85f,
             LightIndirectEnergy = 1.05f,
@@ -139,7 +162,7 @@ public sealed class HaloRemaster : IDisposable
         _antiSunLight = new DirectionalLight3D
         {
             Name = "RemasterAntiSunFill",
-            Basis = Basis.LookingAt(antiDir, Vector3.Up),
+            Basis = SafeLookingAt(antiDir),
             LightColor = new Color(0.52f, 0.68f, 1.0f),
             LightEnergy = 0.42f,
             LightIndirectEnergy = 0.58f,
@@ -167,7 +190,7 @@ public sealed class HaloRemaster : IDisposable
         };
         world.AddChild(_snowBounceLight);
 
-        // Classic environment: Linear tonemap so srgb_to_linear() outputs exact Classic 2003 pixels in Forward+.
+        // Classic environment: Linear tonemap under Forward+ (note: MSAA/AF and linear-space blending still apply in Forward+).
         _classicEnv = new Godot.Environment
         {
             BackgroundMode = Godot.Environment.BGMode.Color,

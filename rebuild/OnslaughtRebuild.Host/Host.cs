@@ -35,6 +35,8 @@ public partial class Host : Node
         return new Vector2I(w, h);
     }
 
+    internal static Vector2 HudScaleFor(Vector2I vpSize) => new(vpSize.X / 640.0f, vpSize.Y / 480.0f);
+
     /// <summary>Retail's world (x east, y north, z down) in Godot's (y up, right-handed): (x, -z, -y).</summary>
     public static Vector3 ToGodot(FVector v) => new(v.X, -v.Z, -v.Y);
 
@@ -132,7 +134,9 @@ public partial class Host : Node
 
         GD.Print($"HOST: level 100 at Present {session.PresentCount}, time {session.Context.Events.Time}, state {session.Game.State}, fraction {session.Game.Loop.Fraction2}");
 
-        Vector2I vpSize = ConfiguredViewportSize();
+        // Default single-frame HOST_CAPTURE runs to 640x480 unless HOST_WIDTH/HOST_HEIGHT override it,
+        // preserving tools/compare_capture.py compatibility against 640x480 retail reference PNGs.
+        Vector2I vpSize = _capture is not null ? ConfiguredViewportSize(640, 480) : ConfiguredViewportSize(1280, 720);
         _benchFrames = int.TryParse(System.Environment.GetEnvironmentVariable("HOST_BENCH_FRAMES"), out int bf) && bf >= 4 ? bf : 24;
         if (System.Environment.GetEnvironmentVariable("HALO_BENCH_UNCAP") == "1")
         {
@@ -206,21 +210,26 @@ public partial class Host : Node
 
             // PostRender: HUD.Render's overlay for viewpoint 0 when its camera shows the HUD and its battle engine lives, then
             // the battle line whenever the camera shows the HUD.
+            Vector2 hudScale = HudScaleFor(vpSize);
             bool showHud = session.Game.GetPlayer(0) is not null && session.Game.GetCurrentCamera(0)?.GetShowHud() == true;
             if (showHud && engine is OnslaughtRebuild.Parity.Things.BattleEngine hudBe && !hudBe.IsDying)
             {
-                _view!.AddChild(HudView.Build(hudBe, textures, session.Context.World.ObjectiveThings.ToList(), ref _lastHealth, ref _lastEnergy,
+                Node2D hudNode = HudView.Build(hudBe, textures, session.Context.World.ObjectiveThings.ToList(), ref _lastHealth, ref _lastEnergy,
                     _dial ??= files.Read(@"data\Dial.raw").Bytes, session.Game.Loop.Fraction, session.Context.World.UnitNB.ToList(), _ammo,
-                    session.Context.Particles?.RenderFrameLength ?? 1.0f));
+                    session.Context.Particles?.RenderFrameLength ?? 1.0f);
+                hudNode.Scale = hudScale;
+                _view!.AddChild(hudNode);
             }
 
             if (showHud && session.Context.InfluenceMap is { } influence)
             {
                 var nodes = influence.Nodes.ToList();
                 _battleLine ??= BattleLineData.Build(session.Context.Map, nodes);
-                _view!.AddChild(BattleLineView.Build(_battleLine, nodes, engine as OnslaughtRebuild.Parity.Things.BattleEngine,
+                Node2D blNode = BattleLineView.Build(_battleLine, nodes, engine as OnslaughtRebuild.Parity.Things.BattleEngine,
                     session.Context.World.ObjectiveThings.ToList(), session.Context.World.SquadNB.ToList(), session.Context.Events.Time, textures,
-                    OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null));
+                    OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null);
+                blNode.Scale = hudScale;
+                _view!.AddChild(blNode);
             }
 
             if (session.Context.Particles is { } particles)

@@ -176,14 +176,16 @@ public partial class Host
                 AddChild(_flowView.Viewport);
                 _flowOverlay = new FrontEndView(images, overlay: true);
                 AddChild(_flowOverlay.Viewport);
-                AddChild(new TextureRect
+                var feImage = new TextureRect
                 {
                     Name = "FrontEndImage",
                     Texture = _flowView.Viewport.GetTexture(),
                     Size = new Vector2(FrontEndRaster.Width, FrontEndRaster.Height),
                     MouseFilter = Control.MouseFilterEnum.Ignore,
                     ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-                });
+                };
+                feImage.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                AddChild(feImage);
             }
         }
 
@@ -410,8 +412,12 @@ public partial class Host
             if (_flowOverlayFrame is { } overlayFrame && overlayFrame.Present == present)
             {
                 // The same overlay by the software rasterizer over Godot's level picture, which separates the
-                // overlay's drawing from the level's when compared with the port.
-                byte[] level = image.GetData();
+                // overlay's drawing from the level's when compared with the port. Resize a scratch copy to 640x480
+                // when the live SubViewport renders at a higher resolution (e.g. 1280x720).
+                using Image rasterBase = (image.GetWidth() == FrontEndRaster.Width && image.GetHeight() == FrontEndRaster.Height)
+                    ? (Image)image.Duplicate()
+                    : ResizeCopy(image, FrontEndRaster.Width, FrontEndRaster.Height);
+                byte[] level = rasterBase.GetData();
                 var picture = new uint[level.Length / 4];
                 for (int i = 0; i < picture.Length; i++)
                 {
@@ -429,10 +435,16 @@ public partial class Host
                 }
             }
 
+            if (over.GetWidth() != image.GetWidth() || over.GetHeight() != image.GetHeight())
+            {
+                over.Resize(image.GetWidth(), image.GetHeight(), Image.Interpolation.Bilinear);
+            }
+
             // The overlay's colours are premultiplied (its quads blend over a transparent black clear), so it goes over
             // as premultiplied alpha, as the window's TextureRect draws it.
             byte[] dst = image.GetData(), src = over.GetData();
-            for (int i = 0; i < dst.Length; i += 4)
+            int len = Math.Min(dst.Length, src.Length);
+            for (int i = 0; i < len; i += 4)
             {
                 int keep = 255 - src[i + 3];
                 for (int c = 0; c < 3; c++)
@@ -444,6 +456,13 @@ public partial class Host
             image.SetData(image.GetWidth(), image.GetHeight(), false, Image.Format.Rgba8, dst);
         }
         SaveShotPng(image, Path.Combine(_flowShotDir!, $"shot-{present:00000}-godot.png"));
+    }
+
+    private static Image ResizeCopy(Image source, int width, int height)
+    {
+        var copy = (Image)source.Duplicate();
+        copy.Resize(width, height, Image.Interpolation.Bilinear);
+        return copy;
     }
 
     /// <summary>
@@ -481,7 +500,7 @@ public partial class Host
             if (_flowOverlay is not null)
             {
                 // The overlay's picture over the level's (added after the level's image, so drawn above it).
-                AddChild(new TextureRect
+                var overlayRect = new TextureRect
                 {
                     Name = "LevelOverlayImage",
                     Texture = _flowOverlay.Viewport.GetTexture(),
@@ -490,7 +509,9 @@ public partial class Host
                     ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
                     // Its colours are premultiplied: its quads blend over a transparent black clear.
                     Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha },
-                });
+                };
+                overlayRect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+                AddChild(overlayRect);
             }
         }
         else if (!inLevel && _flowLevelShown)
@@ -577,6 +598,8 @@ public partial class Host
         _liveTextures = null;
         if (releaseTextures)
         {
+            ParticleView.ReleaseShared();
+            BattleLineView.ReleaseShared();
             _flowLevelTextures?.Release();
         }
         _lastHealth = int.MinValue;

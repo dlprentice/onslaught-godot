@@ -262,7 +262,7 @@ public partial class Host
         _liveNotice = new Label
         {
             Name = "PreviewNotice",
-            Position = new Vector2(32, 180),
+            Position = new Vector2(Mathf.Max(32, (vpSize.X - 576) * 0.5f), Mathf.Max(32, (vpSize.Y - 120) * 0.5f)),
             Size = new Vector2(576, 120),
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
@@ -299,9 +299,13 @@ public partial class Host
         }
 
         if (_liveMode && !_liveReplay && _liveStop is null && _liveFocused && _liveInput is { } adapter
-            && _liveSession is { } session && adapter.Observe(@event, menuNavigationEnabled: !session.Game.Paused))
+            && _liveSession is { } session)
         {
-            GetViewport().SetInputAsHandled();
+            adapter.ClientWindowSize = GetViewport().GetVisibleRect().Size;
+            if (adapter.Observe(@event, menuNavigationEnabled: !session.Game.Paused))
+            {
+                GetViewport().SetInputAsHandled();
+            }
         }
     }
 
@@ -566,16 +570,27 @@ public partial class Host
 
         var engine = session.Game.GetPlayer(0)?.BattleEngine;
         bool showHud = session.Game.GetPlayer(0) is not null && camera.GetShowHud();
+        Vector2 hudScale = HudScaleFor(_view!.Size);
         if (session.PresentCount > 3 && showHud && engine is BattleEngine be && !be.IsDying)
         {
             // RenderOverlayForViewpoint's order: the world's targets, the compass and panels, then the crosshair and guns.
+            // All 2D HUD views are authored in 640x480 space; scale the HUD root to the live SubViewport and map 3D
+            // unprojected coordinates back into 640x480 so crosshair, compass, radar, and world target locks stay aligned.
             float frameLength = session.Context.Particles?.RenderFrameLength ?? 1.0f;
             Camera3D view3d = _liveCamera;
             (Node2D targets, Node2D cross, Node2D guns) = HudTargetsView.Build(be, camera,
                 session.Context.Particles?.World.HudObjectivePoints ?? [], session.Context.Particles?.World.HudSpeakerPoint, _hudTargets, frameLength, session.Game.Loop.Fraction,
-                session.Context.Events.Time, p => view3d.IsPositionBehind(ToGodot(p)) ? null : view3d.UnprojectPosition(ToGodot(p)),
+                session.Context.Events.Time, p =>
+                {
+                    if (view3d.IsPositionBehind(ToGodot(p)))
+                    {
+                        return null;
+                    }
+                    Vector2 sp = view3d.UnprojectPosition(ToGodot(p));
+                    return new Vector2(sp.X / hudScale.X, sp.Y / hudScale.Y);
+                },
                 _liveTextures!);
-            var hud = new Node2D { Name = "HudPasses" };
+            var hud = new Node2D { Name = "HudPasses", Scale = hudScale };
             hud.AddChild(targets);
             if (_targetBox is not null)
             {
@@ -596,10 +611,12 @@ public partial class Host
             _liveHudPresents++;
             var nodes = influence.Nodes.ToList();
             _battleLine ??= BattleLineData.Build(session.Context.Map, nodes);
-            _liveBattleLine = new TransientHostView(BattleLineView.Build(_battleLine, nodes, engine as BattleEngine,
+            Node2D blNode = BattleLineView.Build(_battleLine, nodes, engine as BattleEngine,
                 session.Context.World.ObjectiveThings.ToList(), session.Context.World.SquadNB.ToList(),
                 session.Context.Events.Time, _liveTextures!,
-                OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null));
+                OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null);
+            blNode.Scale = hudScale;
+            _liveBattleLine = new TransientHostView(blNode);
             _view!.AddChild(_liveBattleLine.Node);
         }
 

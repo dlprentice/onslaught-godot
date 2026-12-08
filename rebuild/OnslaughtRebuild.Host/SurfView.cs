@@ -205,22 +205,40 @@ public sealed class SurfView
         float angle2, float scroll2, HaloRemaster? remaster = null)
     {
         MeshInstance3D? node = Build(terrain, textures, camPos, camOri, angle2, scroll2, remaster);
-        return node is null ? null : new LiveView(node);
+        if (node is null)
+        {
+            return null;
+        }
+        var mesh = (ArrayMesh)node.Mesh!;
+        ShaderMaterial classicMat;
+        ShaderMaterial? remasterMat = null;
+        if (remaster is not null && remaster.TryGetSurfaceMaterials(mesh, 0, out Material? c, out Material? r))
+        {
+            classicMat = (ShaderMaterial)c!;
+            remasterMat = r as ShaderMaterial;
+        }
+        else
+        {
+            classicMat = (ShaderMaterial)mesh.SurfaceGetMaterial(0);
+        }
+        return new LiveView(node, classicMat, remasterMat);
     }
 
     public sealed class LiveView : IDisposable
     {
         private readonly ArrayMesh _mesh;
-        private readonly ShaderMaterial _material;
-        private readonly Shader? _shader;
+        private readonly ShaderMaterial _classicMaterial;
+        private readonly Shader? _classicShader;
+        private readonly ShaderMaterial? _remasterMaterial;
         private bool _disposed;
 
-        internal LiveView(MeshInstance3D node)
+        internal LiveView(MeshInstance3D node, ShaderMaterial classicMaterial, ShaderMaterial? remasterMaterial)
         {
             Node = node;
             _mesh = (ArrayMesh)node.Mesh!;
-            _material = (ShaderMaterial)_mesh.SurfaceGetMaterial(0);
-            _shader = _material.Shader;
+            _classicMaterial = classicMaterial;
+            _classicShader = classicMaterial.Shader;
+            _remasterMaterial = remasterMaterial;
         }
 
         public MeshInstance3D Node { get; }
@@ -228,13 +246,13 @@ public sealed class SurfView
         public void Update(FVector camPos, FMatrix camOri, float angle2, float scroll2)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_mesh.SurfaceGetMaterial(0) is ShaderMaterial active)
+            if (GodotObject.IsInstanceValid(_classicMaterial))
             {
-                UpdateOffsets(active, camPos, camOri, angle2, scroll2);
+                UpdateOffsets(_classicMaterial, camPos, camOri, angle2, scroll2);
             }
-            if (!ReferenceEquals(_mesh.SurfaceGetMaterial(0), _material))
+            if (_remasterMaterial is not null && GodotObject.IsInstanceValid(_remasterMaterial))
             {
-                UpdateOffsets(_material, camPos, camOri, angle2, scroll2);
+                _remasterMaterial.SetShaderParameter("o3", new Vector2(0, scroll2));
             }
         }
 
@@ -254,8 +272,9 @@ public sealed class SurfView
 
             _mesh.SurfaceSetMaterial(0, null);
             _mesh.Dispose();
-            if (GodotObject.IsInstanceValid(_material)) _material.Dispose();
-            if (_shader is not null && GodotObject.IsInstanceValid(_shader)) _shader.Dispose();
+            // Remaster material & shader are owned by HaloRemaster; LiveView owns Classic material & shader.
+            if (GodotObject.IsInstanceValid(_classicMaterial)) _classicMaterial.Dispose();
+            if (_classicShader is not null && GodotObject.IsInstanceValid(_classicShader)) _classicShader.Dispose();
         }
     }
 
