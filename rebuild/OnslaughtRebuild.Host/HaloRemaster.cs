@@ -25,6 +25,7 @@ public sealed class HaloRemaster : IDisposable
     private readonly List<Action<bool>> _customSwitchers = [];
     private readonly List<GodotObject> _ownedResources = [];
 
+    private SubViewport? _viewport;
     private WorldEnvironment? _worldEnv;
     private Godot.Environment? _classicEnv;
     private Godot.Environment? _remasterEnv;
@@ -58,11 +59,19 @@ public sealed class HaloRemaster : IDisposable
         };
     }
 
-    public static void ConfigureViewport(SubViewport view)
+    public void AttachViewport(SubViewport view)
     {
-        view.Msaa3D = Viewport.Msaa.Msaa4X;
-        view.AnisotropicFilteringLevel = Viewport.AnisotropicFiltering.Anisotropy8X;
-        view.PositionalShadowAtlasSize = 4096;
+        _viewport = view;
+        ConfigureViewport(view, IsRemastered);
+    }
+
+    public static void ConfigureViewport(SubViewport view, bool remastered = true)
+    {
+        view.Msaa3D = remastered ? Viewport.Msaa.Msaa4X : Viewport.Msaa.Disabled;
+        view.AnisotropicFilteringLevel = remastered
+            ? Viewport.AnisotropicFiltering.Anisotropy8X
+            : Viewport.AnisotropicFiltering.Disabled;
+        view.PositionalShadowAtlasSize = remastered ? 4096 : 0;
         view.UseHdr2D = false;
     }
 
@@ -294,6 +303,11 @@ public sealed class HaloRemaster : IDisposable
         long start = Stopwatch.GetTimestamp();
         IsRemastered = remastered;
 
+        if (_viewport is not null && GodotObject.IsInstanceValid(_viewport))
+        {
+            ConfigureViewport(_viewport, remastered);
+        }
+
         if (_worldEnv is not null && GodotObject.IsInstanceValid(_worldEnv))
         {
             _worldEnv.Environment = remastered ? _remasterEnv : _classicEnv;
@@ -382,6 +396,7 @@ public sealed class HaloRemaster : IDisposable
         }
 
         _ownedResources.Clear();
+        _viewport = null;
         _worldEnv = null;
         _sunLight = null;
         _antiSunLight = null;

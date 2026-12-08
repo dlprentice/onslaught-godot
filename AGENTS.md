@@ -20,10 +20,12 @@ Summary: the rules for working in this repository, for people and automated agen
   skip is not a pass. The contract is the intended behavior; passing tests establish only the exercised inputs and environments. For measured scope and open differences see [Parity](rebuild/PARITY.md) (dated measurements in its [log](docs/archive/PARITY-LOG.md)); for audio evidence see [Audio](rebuild/OnslaughtRebuild.Host/AUDIO.md).
 - **Evidence:** every behaviour claim cites a capture, a byte comparison, a focused test, or a pinned source file and
   line. Static evidence establishes identities and structures; only controlled runtime evidence establishes values.
-- **No game files, ever:** never commit the game's executables, data, saves (beyond the one tracked fixture),
-  captures, byte dumps, decompiler output or instruction listings. `python3 tools/check.py safety` checks the boundary.
-- **Code:** C# only, built in code: no `.gd` files, no editor-authored scenes or resources, shader source in C#
-  strings. Tooling is Python.
+- **No game files in Git or public releases:** never commit or publish retail executables, data, saves (beyond the
+  one tracked fixture), captures, byte dumps, decompiler output or instruction listings. `python3 tools/check.py safety`
+  checks the boundary.
+- **Code:** C# owns `OnslaughtRebuild.Parity` simulation and gameplay logic (Python for tooling); Godot native
+  visual/shader resources (`.gdshader`, `.tres`, `.tscn`) are welcome in `OnslaughtRebuild.Host` where they improve
+  visual quality—do not mix GDScript into the C# project.
 - **Licence:** GPL-3.0-only ([LICENSE](LICENSE), [REUSE.toml](REUSE.toml)); units adapting Stuart Gillam's source are
   recorded in [rebuild/PROVENANCE.md](rebuild/PROVENANCE.md).
 - **Machine-specific paths** (reference folders, clones) live in an ignored `local-data/rebuild-env.sh`, never in a

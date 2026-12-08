@@ -144,7 +144,6 @@ public partial class Host : Node
         }
 
         _view = new SubViewport { Size = vpSize, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
-        HaloRemaster.ConfigureViewport(_view);
         AddChild(_view);
         var world = new Node3D();
         _view.AddChild(world);
@@ -152,6 +151,7 @@ public partial class Host : Node
         Landscape.TerrainTexture terrain = Landscape.TerrainTexture.Read(engineChunk);
 
         _remaster = new HaloRemaster(HaloRemaster.InitialModeFromEnv(defaultRemastered: false));
+        _remaster.AttachViewport(_view);
         _remaster.AttachWorld(world, terrain);
 
         // sCloudU and sCloudV advance by the render frame's length at each world render (unchecked: one Present each).

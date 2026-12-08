@@ -195,13 +195,13 @@ public partial class Host
 
         Vector2I vpSize = ConfiguredViewportSize(1280, 720);
         _view = new SubViewport { Size = vpSize, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
-        HaloRemaster.ConfigureViewport(_view);
         AddChild(_view);
         _liveWorld = new Node3D { Name = "LevelWorld" };
         _view.AddChild(_liveWorld);
         var chunk = new ChunkReader(session.Resources.OpenAt(session.Resources.EngineResourcesPosition));
         Landscape.TerrainTexture terrain = Landscape.TerrainTexture.Read(chunk);
         _remaster = new HaloRemaster(HaloRemaster.InitialModeFromEnv(defaultRemastered: true));
+        _remaster.AttachViewport(_view);
         _remaster.AttachWorld(_liveWorld, terrain);
         int[] levels = TerrainView.ChooseLevels(session.Context.Map, _landscapeView);
         _liveTerrain = TerrainView.BuildLive(session.Context.Map, terrain, textures, levels, new Vector2(_cloudU, _cloudV), _remaster);
