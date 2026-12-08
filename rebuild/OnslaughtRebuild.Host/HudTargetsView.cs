@@ -104,7 +104,7 @@ public static class HudTargetsView
         var worldTargets = new HudScaledSprites(markers)
         {
             Name = "WorldTargets",
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Add),
             TextureFilter = CanvasItem.TextureFilterEnum.Linear,
         };
 
@@ -193,7 +193,7 @@ public static class HudTargetsView
         var crosshair = new HudScaledSprites(cross)
         {
             Name = "Crosshair",
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Mix),
             TextureFilter = CanvasItem.TextureFilterEnum.Linear,
         };
 
@@ -206,7 +206,7 @@ public static class HudTargetsView
             const float X = 112.0f, Y = 480.0f - 74.0f;
             guns.AddChild(new HudQuads([(X, Y, 0, 0.0f, 0x5f000000u, Tex(@"hud\v2\GunsDarken.tga"), 1.0f)])
             {
-                Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+                Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Mix),
                 TextureFilter = CanvasItem.TextureFilterEnum.Linear,
             });
             uint pulse = unchecked(0xff7f3f2fu - (uint)((int)((MathF.Sin(eventTime * 4.0f) + 1.0f) * -64.0f) << 16));
@@ -225,7 +225,7 @@ public static class HudTargetsView
 
             guns.AddChild(new HudQuads(lit)
             {
-                Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+                Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Add),
                 TextureFilter = CanvasItem.TextureFilterEnum.Linear,
             });
         }

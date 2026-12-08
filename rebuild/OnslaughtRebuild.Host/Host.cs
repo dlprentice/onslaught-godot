@@ -19,7 +19,21 @@ public partial class Host : Node
     private SubViewport? _view;
     private string? _capture;
     private TextureLibrary? _singleTextures;
+    private MeshView? _singleMeshView;
+    private HaloRemaster? _remaster;
+    private Label? _haloStatus;
     private int _frames;
+    private int _benchFrames = 24;
+    private double _frameTimeSum;
+    private int _frameTimeCount;
+    private double _fpsTimer;
+
+    internal static Vector2I ConfiguredViewportSize(int defaultW = 1280, int defaultH = 720)
+    {
+        int w = int.TryParse(System.Environment.GetEnvironmentVariable("HOST_WIDTH"), out int pw) && pw >= 320 ? pw : defaultW;
+        int h = int.TryParse(System.Environment.GetEnvironmentVariable("HOST_HEIGHT"), out int ph) && ph >= 240 ? ph : defaultH;
+        return new Vector2I(w, h);
+    }
 
     /// <summary>Retail's world (x east, y north, z down) in Godot's (y up, right-handed): (x, -z, -y).</summary>
     public static Vector3 ToGodot(FVector v) => new(v.X, -v.Z, -v.Y);
@@ -118,40 +132,34 @@ public partial class Host : Node
 
         GD.Print($"HOST: level 100 at Present {session.PresentCount}, time {session.Context.Events.Time}, state {session.Game.State}, fraction {session.Game.Loop.Fraction2}");
 
-        _view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        Vector2I vpSize = ConfiguredViewportSize();
+        _benchFrames = int.TryParse(System.Environment.GetEnvironmentVariable("HOST_BENCH_FRAMES"), out int bf) && bf >= 4 ? bf : 24;
+        if (System.Environment.GetEnvironmentVariable("HALO_BENCH_UNCAP") == "1")
+        {
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        }
+
+        _view = new SubViewport { Size = vpSize, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        HaloRemaster.ConfigureViewport(_view);
         AddChild(_view);
         var world = new Node3D();
         _view.AddChild(world);
         var engineChunk = new OnslaughtRebuild.Parity.Data.ChunkReader(session.Resources.OpenAt(session.Resources.EngineResourcesPosition));
         Landscape.TerrainTexture terrain = Landscape.TerrainTexture.Read(engineChunk);
 
+        _remaster = new HaloRemaster(HaloRemaster.InitialModeFromEnv(defaultRemastered: false));
+        _remaster.AttachWorld(world, terrain);
+
         // sCloudU and sCloudV advance by the render frame's length at each world render (unchecked: one Present each).
         GD.Print($"HOST: cloud drift {BitConverter.SingleToUInt32Bits(_cloudU):x8} {BitConverter.SingleToUInt32Bits(_cloudV):x8} after {_renders} world renders");
         int[] tileLevels = TerrainView.ChooseLevels(session.Context.Map, _landscapeView);
         GD.Print($"HOST: landscape texture levels {string.Join(" ", Enumerable.Range(0, 5).Select(l => $"L{l}:{tileLevels.Count(v => v == l)}"))}");
-        world.AddChild(TerrainView.Build(session.Context.Map, terrain, textures, tileLevels, new Vector2(_cloudU, _cloudV)));
+        world.AddChild(TerrainView.Build(session.Context.Map, terrain, textures, tileLevels, new Vector2(_cloudU, _cloudV), _remaster));
         GD.Print($"HOST: terrain detail {terrain.DetailTexture}, sky {terrain.KempyCube}, ambient {terrain.Ambient:x8} sun {terrain.Sun:x8} anti {terrain.AntiSun:x8}, fog {terrain.Fog:x8} density {terrain.FogDensity}; light out of range {terrain.LightOutOfRange}");
-        world.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 30, 0) });
-
-        // D3D's table fog, EXP mode (PCLTShell's fog state): exp(-density * depth) towards the map's fog colour. Godot's
-        // exponential fog uses the distance rather than the depth.
-        uint fog = terrain.Fog;
-        world.AddChild(new WorldEnvironment
-        {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Color,
-                BackgroundColor = Colors.Black,
-                FogEnabled = true,
-                FogMode = Godot.Environment.FogModeEnum.Exponential,
-                FogLightColor = new Color(((fog >> 16) & 255) / 255f, ((fog >> 8) & 255) / 255f, (fog & 255) / 255f),
-                FogDensity = terrain.FogDensity,
-                FogSkyAffect = 0,
-            },
-        });
 
         Thing? engine = session.Game.GetPlayer(0)?.BattleEngine;
-        var meshViews = new MeshView(textures, terrain);
+        var meshViews = _singleMeshView = new MeshView(textures, terrain, _remaster);
+        meshViews.PrewarmMaterials(session);
         int meshes = 0;
         foreach (Thing thing in session.Context.World.Things.ToList())
         {
@@ -177,15 +185,15 @@ public partial class Host : Node
         {
             (FVector pos, FMatrix ori, float zoom) = Interpolated(camera, session.Game.Loop.Fraction2);
             Place(view, pos, ori, zoom);
-            world.AddChild(SkyView.Build(terrain.KempyCube, textures, pos));
-            if (surf.Build(terrain, textures, pos, ori, _waterAngle, _waterScroll) is { } surfMesh)
+            world.AddChild(SkyView.Build(terrain.KempyCube, textures, pos, _remaster));
+            if (surf.Build(terrain, textures, pos, ori, _waterAngle, _waterScroll, _remaster) is { } surfMesh)
             {
                 world.AddChild(surfMesh);
             }
 
             if (System.Environment.GetEnvironmentVariable("HOST_NO_GRID") != "1")
             {
-                world.AddChild(WaterView.Build(terrain, session.Context.Map.WaterLevel, textures, pos, ori, _waterAngle));
+                world.AddChild(WaterView.Build(terrain, session.Context.Map.WaterLevel, textures, pos, ori, _waterAngle, _remaster));
             }
             // The cockpit, in first-person view (draw_fairly_late_stuff).
             if (engine is OnslaughtRebuild.Parity.Things.BattleEngine be0 && !be0.IsDying
@@ -223,6 +231,48 @@ public partial class Host : Node
 
             GD.Print($"HOST: surf {surf.StripCount} strips; water scroll2 {BitConverter.SingleToUInt32Bits(_waterScroll):x8}");
             GD.Print($"HOST: camera {camera.GetType().Name} at {pos}, zoom {zoom}; battle engine at {engine?.Pos}");
+            GD.Print($"HALO_INIT mode={(_remaster.IsRemastered ? "remaster" : "classic")} size={vpSize.X}x{vpSize.Y} unique_materials={_remaster.UniqueMaterials} registered_surfaces={_remaster.RegisteredMaterials} renderer={RenderingServer.GetVideoAdapterName()}");
+        }
+
+        if (_capture is null)
+        {
+            var rect = new TextureRect
+            {
+                Name = "SingleImage",
+                Texture = _view.GetTexture(),
+                ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
+                StretchMode = TextureRect.StretchModeEnum.KeepAspectCentered,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            rect.SetAnchorsPreset(Control.LayoutPreset.FullRect);
+            AddChild(rect);
+
+            _haloStatus = new Label
+            {
+                Name = "HaloModeBadge",
+                Position = new Vector2(14, 10),
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+            };
+            _haloStatus.AddThemeColorOverride("font_shadow_color", Colors.Black);
+            _haloStatus.AddThemeConstantOverride("shadow_offset_x", 2);
+            _haloStatus.AddThemeConstantOverride("shadow_offset_y", 2);
+            AddChild(_haloStatus);
+            UpdateHaloStatusLabel();
+        }
+    }
+
+    private void UpdateHaloStatusLabel()
+    {
+        if (_remaster is null) return;
+        string modeTag = _remaster.IsRemastered
+            ? "REMASTERED (Godot 4.8 Forward+ Vulkan)"
+            : "CLASSIC 2003 (Unshaded BEA)";
+        double fps = Engine.GetFramesPerSecond();
+        double ms = fps > 0.01 ? 1000.0 / fps : 0.0;
+        string text = $"[F1] {modeTag}  |  {fps:F0} FPS ({ms:F2} ms)  |  Switch: {_remaster.LastSwitchMs:F2} ms";
+        if (_haloStatus is not null && GodotObject.IsInstanceValid(_haloStatus))
+        {
+            _haloStatus.Text = text;
         }
     }
 
@@ -281,14 +331,45 @@ public partial class Host : Node
             return;
         }
 
-        if (_capture is null || _view is null)
+        if (_view is null)
         {
             return;
         }
 
-        // A few frames for the viewport to render, then the capture.
-        if (++_frames >= 4)
+        if (_capture is null)
         {
+            _fpsTimer += delta;
+            if (_fpsTimer >= 0.25)
+            {
+                _fpsTimer = 0;
+                UpdateHaloStatusLabel();
+            }
+
+            return;
+        }
+
+        _frames++;
+        // Skip first 6 warmup frames (pipeline compilation + temporal fog convergence), then measure steady-state frame times.
+        if (_frames > 6)
+        {
+            _frameTimeSum += delta * 1000.0;
+            _frameTimeCount++;
+        }
+
+        if (_frames >= _benchFrames)
+        {
+            double avgMs = _frameTimeCount > 0 ? _frameTimeSum / _frameTimeCount : delta * 1000.0;
+            double fps = avgMs > 0.0001 ? 1000.0 / avgMs : 0.0;
+            string mode = _remaster?.IsRemastered == true ? "remaster" : "classic";
+            GD.Print($"HALO_PERF mode={mode} size={_view.Size.X}x{_view.Size.Y} frames={_frameTimeCount} avg_ms={avgMs:F3} fps={fps:F1} engine_fps={Engine.GetFramesPerSecond():F1} unique_materials={_remaster?.UniqueMaterials ?? 0} surfaces={_remaster?.RegisteredMaterials ?? 0} adapter=\"{RenderingServer.GetVideoAdapterName()}\"");
+
+            if (_remaster is not null && System.Environment.GetEnvironmentVariable("HALO_TEST_TOGGLE") == "1")
+            {
+                double t1 = _remaster.Toggle();
+                double t2 = _remaster.Toggle();
+                GD.Print($"HALO_TOGGLE_VERIFY flip_to_other_ms={t1:F3} flip_back_ms={t2:F3} unique_materials={_remaster.UniqueMaterials} surfaces={_remaster.RegisteredMaterials}");
+            }
+
             bool ok = SaveViewportCapture(_view, _capture);
             QuitHost(ok ? 0 : 1);
         }

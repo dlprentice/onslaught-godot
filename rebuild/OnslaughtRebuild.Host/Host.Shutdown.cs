@@ -148,6 +148,8 @@ public partial class Host
             _liveSession = null;
             ReleaseStep("water shader", WaterView.ReleaseShared);
             ReleaseStep("particle shaders", ParticleView.ReleaseShared);
+            ReleaseStep("battle line shader", BattleLineView.ReleaseShared);
+            ReleaseStep("shared canvas materials", HostSharedResources.ReleaseShared);
         }
 
         DrainFinalizers();
@@ -206,6 +208,8 @@ public partial class Host
         ReleaseStep("meshes", () => _liveMeshes?.Dispose());
         ReleaseStep("target box", () => _targetBox?.Dispose());
         ReleaseStep("mesh cache", () => _liveMeshView?.Dispose());
+        ReleaseStep("single mesh cache", () => _singleMeshView?.Dispose());
+        ReleaseStep("halo remaster", () => _remaster?.Dispose());
         ReleaseStep("water", () => _liveWater?.Dispose());
         ReleaseStep("surf", () => _liveSurf?.Dispose());
         ReleaseStep("terrain", () => _liveTerrain?.Dispose());
@@ -217,6 +221,9 @@ public partial class Host
         _liveMeshes = null;
         _targetBox = null;
         _liveMeshView = null;
+        _singleMeshView = null;
+        _remaster = null;
+        _haloStatus = null;
         _liveWater = null;
         _liveSurf = null;
         _liveTerrain = null;

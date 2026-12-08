@@ -1,15 +1,15 @@
 # onslaught-godot
 
-Status: PAUSED / FROZEN FOR LATER — intentionally paused on Godot 4.8 beta4 (`main`) while native Onslaught CE settles into maintenance mode; not a playable release
-Last updated: 2026-12-07 (freeze polish: replaced zero-JS Node wrapper with `tools/check.py`, updated `onslaught-toolkit` links)
-Summary: a C# reimplementation of *Battle Engine Aquila* (Lost Toys, 2003) on Godot 4.8 .NET, compared Present by Present with recorded runs of the native port and with selected original-game recordings; how to build, test and contribute.
+Status: active — Godot 4.8 .NET rebuild and Forward+ remaster lane alongside native Onslaught CE; not a playable release
+Last updated: 2026-12-08 (thawed for active development: Godot 4.8 Forward+ PBR/volumetric/water remaster renderer and 1-frame F1 Classic/Remastered toggle)
+Summary: a C# reimplementation of *Battle Engine Aquila* (Lost Toys, 2003) on Godot 4.8 .NET, compared Present by Present with recorded runs of the native port and with selected original-game recordings, with a 1-frame F1 Classic/Remastered Forward+ renderer; how to build, test and contribute.
 
-> **Status: PAUSED / FROZEN FOR LATER**
+> **Active development — modern Godot 4.8 Forward+ remaster lane**
 >
-> `onslaught-godot` is intentionally paused while native [Onslaught CE](https://github.com/dlprentice/onslaught-ce) settles into maintenance mode. It will be picked back up later as the modern-engine next generation.
-> - **Live code remains buildable and verified:** `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` remain cleanly buildable and testable on Godot 4.8 beta4 .NET and .NET 10.0.402.
-> - **Historical reference projects preserved in Git:** the 4 pre-freeze non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and the legacy `.slnx` files) were pruned from `main` and are preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
-> - **To play the game today**, use [Onslaught CE](https://github.com/dlprentice/onslaught-ce). Questions and ideas across the project go to [Onslaught CE Discussions](https://github.com/dlprentice/onslaught-ce/discussions).
+> `onslaught-godot` is in active development alongside native [Onslaught CE](https://github.com/dlprentice/onslaught-ce), building a Godot 4.8 Forward+ PBR/volumetric/water remaster with a 1-frame `F1` Classic↔Remastered toggle on top of the deterministic parity core.
+> - **Live code:** `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` build and test on Godot 4.8 beta4 .NET and .NET 10.0.402.
+> - **Historical reference projects preserved in Git:** the 4 earlier non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and the legacy `.slnx` files) were pruned from `main` and are preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
+> - **To play the full game today**, use [Onslaught CE](https://github.com/dlprentice/onslaught-ce). Questions and ideas across the project go to [Onslaught CE Discussions](https://github.com/dlprentice/onslaught-ce/discussions).
 
 onslaught-godot rebuilds *Battle Engine Aquila* in C# on Godot 4.8 .NET. The goal is startup to exit 1:1 with the
 original game, with level 100 playable to completion. It has two parts:
@@ -18,8 +18,8 @@ original game, with level 100 playable to completion. It has two parts:
   replay tape, the retail data files and a virtual clock), compared at every Present with recorded runs of
   [Onslaught CE](https://github.com/dlprentice/onslaught-ce) (the native port) and selected recorded runs of the original
   game; [PARITY.md](rebuild/PARITY.md) states each comparison's fields and Present bounds.
-- **The host** (`rebuild/OnslaughtRebuild.Host`): a Godot project, built in code, that runs the parity core and draws
-  the game; its drawing is being compared with the native port's frames part by part (milestone M7, paused).
+- **The host** (`rebuild/OnslaughtRebuild.Host`): a Godot 4.8 Forward+ project, built in code, that runs the parity core and draws
+  the game with both Classic 2003 presentation and a Forward+ PBR/volumetric/water remastered renderer toggled live in one frame with `F1` (milestone M7, active).
 
 ## Where it stands
 

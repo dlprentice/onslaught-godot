@@ -26,10 +26,10 @@ internal sealed class TransientHostView : IDisposable
 
     private void Own(Resource? resource)
     {
-        if (resource is not null)
+        if (resource is not null && !HostSharedResources.IsShared(resource))
         {
             _resources.TryAdd(resource.GetInstanceId(), resource);
-            if (_ownsShaders && resource is ShaderMaterial { Shader: { } shader })
+            if (_ownsShaders && resource is ShaderMaterial { Shader: { } shader } && !HostSharedResources.IsShared(shader))
             {
                 _resources.TryAdd(shader.GetInstanceId(), shader);
             }

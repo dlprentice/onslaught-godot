@@ -204,8 +204,8 @@ that session without replaying it. The live parity core reads retail replay tape
 with `RetailTape` (`OnslaughtRebuild.Parity`), and its golden tests replay them
 through `LevelSession`. The earlier launcher (`OnslaughtRebuild.Client`, reference only) writes a new tape at
 exit when `--record-tape=/absolute/path.json` is set; the live Host does not. A mostly idle native session
-replayed twice on September 6; a substantial player walkthrough remains open while the
-Godot rebuild itself is paused (see the Toolkit's
+replayed twice on September 6; a substantial player walkthrough remains open in this repository's active
+Godot rebuild (see the Toolkit's
 [PROGRAM.md](https://github.com/dlprentice/onslaught-toolkit/blob/main/docs/PROGRAM.md) for toolkit-scoped maintenance and [Onslaught CE `CONTRIBUTING.md`](https://github.com/dlprentice/onslaught-ce/blob/main/CONTRIBUTING.md#where-to-contribute) for ecosystem ownership).
 See [`README.md`](README.md) for recording commands.
 

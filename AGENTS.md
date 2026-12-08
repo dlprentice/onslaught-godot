@@ -1,12 +1,12 @@
 # onslaught-godot: agent guide
 
-Status: PAUSED / FROZEN FOR LATER — intentionally paused while native Onslaught CE settles into maintenance mode
-Last updated: 2026-12-06 (clean freeze: pruned legacy reference projects to tag `archive/pre-freeze-reference-projects-20261206`, moved historical logs to `docs/archive/`, kept live Parity + Host buildable and verified)
+Status: active — Godot 4.8 .NET rebuild and Forward+ remaster lane alongside native Onslaught CE
+Last updated: 2026-12-08 (thawed for active development: Forward+ PBR/volumetric/water remaster renderer and 1-frame F1 Classic/Remastered toggle)
 Summary: the rules for working in this repository, for people and automated agents alike.
 
-> **Status: PAUSED / FROZEN FOR LATER**
+> **Status: active**
 >
-> `onslaught-godot` is intentionally paused while native [Onslaught CE](https://github.com/dlprentice/onslaught-ce) settles into maintenance mode, and will be picked back up later as the modern-engine next generation. Live `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` remain buildable and verified. The 4 earlier non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and legacy `.slnx` files) are preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
+> `onslaught-godot` is in active development as the modern Godot 4.8 Forward+ remaster lane alongside native [Onslaught CE](https://github.com/dlprentice/onslaught-ce). Live `rebuild/OnslaughtRebuild.Parity`, `rebuild/OnslaughtRebuild.Parity.Tests`, and `rebuild/OnslaughtRebuild.Host` build and test on Godot 4.8 beta4 .NET and .NET 10.0.402. The 4 earlier non-buildable reference projects (`Core`, `Client`, `Godot`, `Headless`, plus Core/Client tests, `TestSupport`, and legacy `.slnx` files) remain preserved in annotated tag `archive/pre-freeze-reference-projects-20261206`.
 
 - **What this is:** the C# Godot rebuild of *Battle Engine Aquila*. `rebuild/OnslaughtRebuild.Parity` is the simulation
   owner and `rebuild/OnslaughtRebuild.Host` the presentation owner; the earlier fixed-point rebuild overview is archived in

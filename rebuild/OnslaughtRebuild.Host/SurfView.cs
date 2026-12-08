@@ -64,6 +64,12 @@ public sealed class SurfView
     private const string Shader = """
         shader_type spatial;
         render_mode unshaded, cull_disabled, fog_disabled, blend_mix, depth_draw_always;
+        vec3 srgb_to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
         uniform sampler2D caustic : filter_linear_mipmap, repeat_enable;
         uniform sampler2D reflection : filter_linear_mipmap, repeat_enable;
         uniform sampler2D waves : filter_linear_mipmap, repeat_enable;
@@ -77,9 +83,6 @@ public sealed class SurfView
         varying vec2 world;
         varying vec2 wave;
         vec2 xf(vec2 uv, vec4 m, vec2 o) { return vec2(uv.x * m.x + uv.y * m.z, uv.x * m.y + uv.y * m.w) + o; }
-        // RENDERINFO.SetDepthBias(4): the projection's _43 less 4 * ZBIAS_SCALER (0.00009). With retail's near plane of
-        // 0.1, that equals pulling a point 0.36% of its distance towards the eye, which wins the depth test against the
-        // grid drawn after it at the same height.
         void vertex() {
             world = UV;
             wave = UV2;
@@ -91,8 +94,36 @@ public sealed class SurfView
             c = c * texture(caustic, xf(world, m1, o1)).rgb;
             c = clamp(c + texture(reflection, xf(world, m2, o2)).rgb, 0.0, 1.0);
             c = clamp(c + texture(waves, xf(wave, m3, o3)).rgb * COLOR.rgb, 0.0, 1.0);
-            ALBEDO = mix(fog_colour, c, clamp(exp(-fog_density * -VERTEX.z), 0.0, 1.0));
+            ALBEDO = srgb_to_linear(mix(fog_colour, c, clamp(exp(-fog_density * -VERTEX.z), 0.0, 1.0)));
             ALPHA = COLOR.a;
+        }
+        """;
+
+    private const string RemasterShader = """
+        shader_type spatial;
+        render_mode cull_disabled, blend_mix, depth_draw_never;
+        vec3 srgb_to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
+        uniform sampler2D waves : filter_linear_mipmap, repeat_enable;
+        uniform vec4 m3; uniform vec2 o3;
+        varying vec2 wave;
+        vec2 xf(vec2 uv, vec4 m, vec2 o) { return vec2(uv.x * m.x + uv.y * m.z, uv.x * m.y + uv.y * m.w) + o; }
+        void vertex() {
+            wave = UV2;
+            NORMAL = vec3(0.0, 1.0, 0.0);
+        }
+        void fragment() {
+            vec3 foam = texture(waves, xf(wave, m3, o3)).rgb * COLOR.rgb;
+            float luma = dot(foam, vec3(0.3333));
+            ALBEDO = srgb_to_linear(mix(vec3(0.75, 0.82, 0.90), vec3(0.96, 0.97, 1.0), luma));
+            ROUGHNESS = 0.55;
+            METALLIC = 0.0;
+            SPECULAR = 0.35;
+            ALPHA = COLOR.a * smoothstep(0.08, 0.55, luma) * 0.75;
         }
         """;
 
@@ -101,7 +132,7 @@ public sealed class SurfView
     /// offset from the camera, T3 the waves at half scale scrolled by scroll2.
     /// </summary>
     public MeshInstance3D? Build(TerrainTexture terrain, TextureLibrary textures, FVector camPos, FMatrix camOri, float angle2,
-        float scroll2)
+        float scroll2, HaloRemaster? remaster = null)
     {
         if (_strips.Count == 0)
         {
@@ -137,10 +168,11 @@ public sealed class SurfView
         static Vector3 Bytes(uint col, float scale) => new Vector3((col >> 16) & 255, (col >> 8) & 255, col & 255) * scale;
         string caustic = $@"mixers\caustic{terrain.WaterNumber:00}.tga";
         string reflection = $@"mixers\reflection{terrain.WaterNumber:00}.tga";
+        ImageTexture wavesTex = textures.Get(@"mixers\waves.tga") ?? textures.Find(@"mixers\waves.tga", 5) ?? throw new InvalidOperationException(@"no texture mixers\waves.tga");
         var material = new ShaderMaterial { Shader = new Shader { Code = Shader }, RenderPriority = 0 };
         material.SetShaderParameter("caustic", textures.Get(caustic) ?? textures.Find(caustic, 4) ?? throw new InvalidOperationException($"no texture {caustic}"));
         material.SetShaderParameter("reflection", textures.Get(reflection) ?? textures.Find(reflection, 3) ?? throw new InvalidOperationException($"no texture {reflection}"));
-        material.SetShaderParameter("waves", textures.Get(@"mixers\waves.tga") ?? textures.Find(@"mixers\waves.tga", 5) ?? throw new InvalidOperationException(@"no texture mixers\waves.tga"));
+        material.SetShaderParameter("waves", wavesTex);
         material.SetShaderParameter("water_colour", Bytes(terrain.WaterColour, 1 / 255f));
         material.SetShaderParameter("m0", new Vector4(0.1f, 0.03f, 0.03f, -0.1f));
         material.SetShaderParameter("m1", new Vector4(0.03f, 0.1f, 0.1f, -0.03f));
@@ -153,14 +185,26 @@ public sealed class SurfView
         using Godot.Collections.Array arrays = st.CommitToArrays();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
         mesh.SurfaceSetMaterial(0, material);
-        return new MeshInstance3D { Mesh = mesh, Name = "Surf" };
+        if (remaster is not null)
+        {
+            var rshader = new Shader { Code = RemasterShader };
+            var rmat = new ShaderMaterial { Shader = rshader, RenderPriority = 2 };
+            rmat.SetShaderParameter("waves", wavesTex);
+            rmat.SetShaderParameter("m3", new Vector4(0.5f, 0, 0, 0.5f));
+            rmat.SetShaderParameter("o3", new Vector2(0, scroll2));
+            remaster.OwnResource(rshader);
+            remaster.OwnResource(rmat);
+            remaster.RegisterSurface(mesh, 0, material, rmat);
+        }
+
+        return new MeshInstance3D { Mesh = mesh, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, Name = "Surf" };
     }
 
     /// <summary>The shore geometry is fixed; a live view changes only the four texture offsets.</summary>
     public LiveView? CreateLive(TerrainTexture terrain, TextureLibrary textures, FVector camPos, FMatrix camOri,
-        float angle2, float scroll2)
+        float angle2, float scroll2, HaloRemaster? remaster = null)
     {
-        MeshInstance3D? node = Build(terrain, textures, camPos, camOri, angle2, scroll2);
+        MeshInstance3D? node = Build(terrain, textures, camPos, camOri, angle2, scroll2, remaster);
         return node is null ? null : new LiveView(node);
     }
 
@@ -184,7 +228,14 @@ public sealed class SurfView
         public void Update(FVector camPos, FMatrix camOri, float angle2, float scroll2)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            UpdateOffsets(_material, camPos, camOri, angle2, scroll2);
+            if (_mesh.SurfaceGetMaterial(0) is ShaderMaterial active)
+            {
+                UpdateOffsets(active, camPos, camOri, angle2, scroll2);
+            }
+            if (!ReferenceEquals(_mesh.SurfaceGetMaterial(0), _material))
+            {
+                UpdateOffsets(_material, camPos, camOri, angle2, scroll2);
+            }
         }
 
         public void Dispose()
@@ -201,9 +252,10 @@ public sealed class SurfView
                 Node.Free();
             }
 
+            _mesh.SurfaceSetMaterial(0, null);
             _mesh.Dispose();
-            _material.Dispose();
-            _shader?.Dispose();
+            if (GodotObject.IsInstanceValid(_material)) _material.Dispose();
+            if (_shader is not null && GodotObject.IsInstanceValid(_shader)) _shader.Dispose();
         }
     }
 

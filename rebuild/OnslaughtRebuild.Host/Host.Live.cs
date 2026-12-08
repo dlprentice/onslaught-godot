@@ -52,6 +52,14 @@ public partial class Host
     private double _liveAccumulator;
     private double _liveDiscardedSeconds;
     private Input.MouseModeEnum _livePreviousMouseMode;
+    private int _liveStartUniqueMaterials = -1;
+    private int _liveStartSurfaces = -1;
+    private int _livePerfWarmupFrames;
+    private int _livePerfFrames;
+    private double _livePerfMsSum;
+    private double _livePerfMsMax;
+    private int _livePerfPresents;
+    private int _liveHudPresents;
 
     /// <summary>
     /// Opt-in Level 100 presentation, not the front-end/career route. The same parity session owns input, rendering
@@ -180,33 +188,28 @@ public partial class Host
         _hudTargets = new HudTargetState();
         LevelSession session = _liveSession!;
         TextureLibrary textures = _liveTextures!;
-        _view = new SubViewport { Size = new Vector2I(640, 480), RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        if (System.Environment.GetEnvironmentVariable("HALO_BENCH_UNCAP") == "1")
+        {
+            DisplayServer.WindowSetVsyncMode(DisplayServer.VSyncMode.Disabled);
+        }
+
+        Vector2I vpSize = ConfiguredViewportSize(1280, 720);
+        _view = new SubViewport { Size = vpSize, RenderTargetUpdateMode = SubViewport.UpdateMode.Always };
+        HaloRemaster.ConfigureViewport(_view);
         AddChild(_view);
         _liveWorld = new Node3D { Name = "LevelWorld" };
         _view.AddChild(_liveWorld);
         var chunk = new ChunkReader(session.Resources.OpenAt(session.Resources.EngineResourcesPosition));
         Landscape.TerrainTexture terrain = Landscape.TerrainTexture.Read(chunk);
+        _remaster = new HaloRemaster(HaloRemaster.InitialModeFromEnv(defaultRemastered: true));
+        _remaster.AttachWorld(_liveWorld, terrain);
         int[] levels = TerrainView.ChooseLevels(session.Context.Map, _landscapeView);
-        _liveTerrain = TerrainView.BuildLive(session.Context.Map, terrain, textures, levels, new Vector2(_cloudU, _cloudV));
+        _liveTerrain = TerrainView.BuildLive(session.Context.Map, terrain, textures, levels, new Vector2(_cloudU, _cloudV), _remaster);
         _liveWorld.AddChild(_liveTerrain.Root);
-        _liveWorld.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-50, 30, 0) });
-        uint fog = terrain.Fog;
-        _liveWorld.AddChild(new WorldEnvironment
-        {
-            Environment = new Godot.Environment
-            {
-                BackgroundMode = Godot.Environment.BGMode.Color,
-                BackgroundColor = Colors.Black,
-                FogEnabled = true,
-                FogMode = Godot.Environment.FogModeEnum.Exponential,
-                FogLightColor = new Color(((fog >> 16) & 255) / 255f, ((fog >> 8) & 255) / 255f, (fog & 255) / 255f),
-                FogDensity = terrain.FogDensity,
-                FogSkyAffect = 0,
-            },
-        });
         _liveCamera = new Camera3D { KeepAspect = Camera3D.KeepAspectEnum.Width, Near = 0.1f, Far = 20000 };
         _liveWorld.AddChild(_liveCamera);
-        _liveMeshView = new MeshView(textures, terrain);
+        _liveMeshView = new MeshView(textures, terrain, _remaster);
+        _liveMeshView.PrewarmMaterials(session);
         _liveMeshes = _liveMeshView.CreateLive(_liveWorld);
         Texture2D? white = textures.Get(@"hud\v2\white.tga") ?? textures.Find(@"hud\v2\white.tga", 0);
         _targetBox = new TargetBoxView(_liveMeshView, this, white is null ? new Vector2I(64, 64) : (Vector2I)white.GetSize());
@@ -214,9 +217,9 @@ public partial class Host
         if (session.Game.GetCurrentCamera(0) is { } camera)
         {
             (FVector pos, FMatrix ori, _) = Interpolated(camera, session.Game.Loop.Fraction2);
-            _liveSky = SkyView.Build(terrain.KempyCube, textures, pos);
+            _liveSky = SkyView.Build(terrain.KempyCube, textures, pos, _remaster);
             _liveWorld.AddChild(_liveSky);
-            _liveSurf = surf.CreateLive(terrain, textures, pos, ori, _waterAngle, _waterScroll);
+            _liveSurf = surf.CreateLive(terrain, textures, pos, ori, _waterAngle, _waterScroll, _remaster);
             if (_liveSurf is not null)
             {
                 _liveWorld.AddChild(_liveSurf.Node);
@@ -224,22 +227,21 @@ public partial class Host
 
             if (System.Environment.GetEnvironmentVariable("HOST_NO_GRID") != "1")
             {
-                _liveWater = WaterView.CreateLive(terrain, session.Context.Map.WaterLevel, textures, pos, ori, _waterAngle);
+                _liveWater = WaterView.CreateLive(terrain, session.Context.Map.WaterLevel, textures, pos, ori, _waterAngle, _remaster);
                 _liveWorld.AddChild(_liveWater.Node);
             }
         }
 
-        // The snapshot mode intentionally has no onscreen compositor. Live mode displays its viewport instead of
-        // advancing an invisible simulation. Fixed 640x480 is also the input adapter's window coordinate system.
         _liveImage = new TextureRect
         {
             Name = "LevelImage",
             Texture = _view.GetTexture(),
             Position = Vector2.Zero,
-            Size = new Vector2(640, 480),
+            Size = new Vector2(vpSize.X, vpSize.Y),
             MouseFilter = Control.MouseFilterEnum.Ignore,
             ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
         };
+        _liveImage.SetAnchorsPreset(Control.LayoutPreset.FullRect);
         AddChild(_liveImage);
         if (_flowMode)
         {
@@ -276,6 +278,17 @@ public partial class Host
     {
         if (_hostReleased)
         {
+            return;
+        }
+
+        if (_remaster is not null && @event is InputEventKey { Pressed: true, Echo: false, Keycode: Key.F1 })
+        {
+            double switchMs = _remaster.Toggle();
+            double fps = Engine.GetFramesPerSecond();
+            GD.Print($"HALO_TOGGLE mode={(_remaster.IsRemastered ? "remaster" : "classic")} switch_ms={switchMs:F3} fps={fps:F1} unique_materials={_remaster.UniqueMaterials} surfaces={_remaster.RegisteredMaterials}");
+            UpdateLiveNotice();
+            UpdateHaloStatusLabel();
+            GetViewport().SetInputAsHandled();
             return;
         }
 
@@ -353,6 +366,14 @@ public partial class Host
 
         if (CanAdvanceLive)
         {
+            if (++_livePerfWarmupFrames > 6)
+            {
+                double frameMs = delta * 1000.0;
+                _livePerfMsSum += frameMs;
+                if (frameMs > _livePerfMsMax) _livePerfMsMax = frameMs;
+                _livePerfFrames++;
+            }
+
             // Bound catch-up work. If rendering cannot keep pace the preview runs slower; core time still advances
             // by exactly ReplayDt per Present. Never fast-forward through time while unfocused.
             double accepted = Math.Clamp(delta, 0, PlatformClock.ReplayDt * 4);
@@ -378,6 +399,7 @@ public partial class Host
                 }
                 if (_liveSession.PresentCount != before)
                 {
+                    _livePerfPresents++;
                     // Presentation has history (HUD bars/ammo easing), so every Present updates it, even if Godot
                     // will display only the last of several catch-up frames. Core Render callbacks already ran.
                     UpdateLivePresentation();
@@ -392,6 +414,13 @@ public partial class Host
         bool settle = _liveEndPresent is null || _liveStop is not null;
         if (settle && (_capture is not null || _liveEndPresent is not null) && ++_frames >= 4)
         {
+            if (_remaster is not null && System.Environment.GetEnvironmentVariable("HALO_TEST_TOGGLE") == "1")
+            {
+                double t1 = _remaster.Toggle();
+                double t2 = _remaster.Toggle();
+                GD.Print($"HALO_TOGGLE_VERIFY flip_to_other_ms={t1:F3} flip_back_ms={t2:F3} unique_materials={_remaster.UniqueMaterials} surfaces={_remaster.RegisteredMaterials}");
+            }
+
             int exitCode = _liveFailure ? 1 : 0;
             if (_capture is not null && !SaveViewportCapture(_view, _capture, $"present={_liveSession.PresentCount}"))
             {
@@ -472,9 +501,11 @@ public partial class Host
             return;
         }
 
-        string audio = _liveAudioEnabled ? "live audio preview" : "silent preview";
-        _liveBanner.Text = _liveReplay ? "Level 100 replay · silent preview" : session.Game.State == GameState.Panning
-            ? $"Level 100 · {audio} · Enter skips intro" : $"Level 100 · {audio} · Esc pauses";
+        string modeTag = _remaster?.IsRemastered == true ? "REMASTERED (Forward+ Vulkan)" : "CLASSIC 2003";
+        double fps = Engine.GetFramesPerSecond();
+        double ms = fps > 0.01 ? 1000.0 / fps : 0.0;
+        string audio = _liveAudioEnabled ? "live audio" : "silent";
+        _liveBanner.Text = $"[F1] {modeTag} · {fps:F0} FPS ({ms:F1} ms) · Level 100 ({audio})" + (session.Game.State == GameState.Panning ? " · Enter skips intro" : " · Esc pauses");
         _liveNotice.Text = _liveStop ?? (!_liveReplay && !_liveFocused
             ? "Preview suspended while this window is unfocused."
             : session.Game.Paused ? (_liveReplay ? "Recorded pause — following the tape.\nPhysical input is disabled during replay."
@@ -519,6 +550,11 @@ public partial class Host
 
         _liveTerrain!.Update(_liveTerrain.ChooseLevels(_landscapeView), new Vector2(_cloudU, _cloudV));
         _liveMeshes!.Update(session);
+        if (_liveStartUniqueMaterials < 0 && _remaster is not null)
+        {
+            _liveStartUniqueMaterials = _remaster.UniqueMaterials;
+            _liveStartSurfaces = _remaster.RegisteredMaterials;
+        }
         _liveWater?.Update(pos, ori, _waterAngle);
         _liveSurf?.Update(pos, ori, _waterAngle, _waterScroll);
         _liveHud?.Dispose();
@@ -557,12 +593,13 @@ public partial class Host
 
         if (showHud && session.Context.InfluenceMap is { } influence)
         {
+            _liveHudPresents++;
             var nodes = influence.Nodes.ToList();
             _battleLine ??= BattleLineData.Build(session.Context.Map, nodes);
             _liveBattleLine = new TransientHostView(BattleLineView.Build(_battleLine, nodes, engine as BattleEngine,
                 session.Context.World.ObjectiveThings.ToList(), session.Context.World.SquadNB.ToList(),
                 session.Context.Events.Time, _liveTextures!,
-                OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null), ownsShaders: true);
+                OnslaughtRebuild.Parity.Script.ScriptRuntime.Of(session.Context).MessageBox?.Current is not null));
             _view!.AddChild(_liveBattleLine.Node);
         }
 
@@ -578,6 +615,14 @@ public partial class Host
         if (!_liveFinished && _liveSession is { } session)
         {
             _liveFinished = true;
+            double avgMs = _livePerfFrames > 0 ? _livePerfMsSum / _livePerfFrames : 0.0;
+            double fps = avgMs > 0.0001 ? 1000.0 / avgMs : 0.0;
+            GD.Print($"HALO_LIVE_PERF mode={(_remaster?.IsRemastered == true ? "remaster" : "classic")} size={_view?.Size.X ?? 0}x{_view?.Size.Y ?? 0} " +
+                $"render_frames={_livePerfFrames} presents={_livePerfPresents} hud_presents={_liveHudPresents} avg_ms={avgMs:F3} max_ms={_livePerfMsMax:F3} fps={fps:F1} " +
+                $"unique_materials_start={_liveStartUniqueMaterials} unique_materials_end={_remaster?.UniqueMaterials ?? 0} " +
+                $"mesh_classic_pool={_liveMeshView?.UniqueClassicMaterials ?? 0} mesh_remaster_pool={_liveMeshView?.UniqueRemasterMaterials ?? 0} " +
+                $"surfaces_start={_liveStartSurfaces} surfaces_end={_remaster?.RegisteredMaterials ?? 0} " +
+                $"terrain_cache_uploads={_liveTerrain?.CacheUploads ?? 0} terrain_chunk_rebuilds={_liveTerrain?.ChunkRebuilds ?? 0}");
             GD.Print($"HOST_LIVE_DONE present={session.PresentCount} time={session.Context.Events.Time:R} state={session.Game.State} quit={session.Game.Quit} " +
                 $"ended={session.Ended} failure={_liveFailure} things={_liveMeshes?.ThingCount} parts={_liveMeshes?.PartCount} " +
                 $"discarded_wall_seconds={_liveDiscardedSeconds:R}");

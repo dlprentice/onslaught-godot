@@ -1,7 +1,7 @@
 # Contributing
 
-Status: PAUSED / FROZEN FOR LATER
-Last updated: 2026-12-07 (synced freeze status, onslaught-toolkit links, and Python check runner)
+Status: active
+Last updated: 2026-12-08 (thawed for active development alongside Onslaught CE)
 Summary: where each kind of work belongs, how to propose a change to the rebuild, the gate it has to pass, and the licence of contributions.
 
 Thank you for your interest. Please read this before opening an issue or a pull request. Everyone taking part is

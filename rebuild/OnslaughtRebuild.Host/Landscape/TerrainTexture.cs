@@ -297,6 +297,166 @@ public sealed class TerrainTexture
         return map;
     }
 
+    /// <summary>Unlit 24-bit RGB8 terrain albedo for Forward+ PBR shading (same tile layout as BuildCacheLevel).</summary>
+    public byte[] BuildUnlitCacheLevelRgb8(int level, IEnumerable<int> tiles)
+    {
+        int step = 1 << level;
+        MapTex maptex = _mapTex.FirstOrDefault(m => m.Size == 16 * step)
+            ?? throw new NotSupportedException($"no mixer mip of {16 * step} texels for level {level}");
+        int tileMask = (512 >> level) - 1;
+        var map = new byte[512 * 512 * 3];
+        var scratch = new int[1024];
+        foreach (int tile in tiles)
+        {
+            int x = (tile & 0x3f) << 3;
+            int y = (tile >> 6) << 3;
+            int origin = (((y & tileMask) << level) * 512) + ((x & tileMask) << level);
+            TileUnlitRgb8(level, maptex, map, origin, 512, tile, scratch);
+        }
+
+        return map;
+    }
+
+    /// <summary>Unlit 24-bit RGB8 whole-map terrain albedo for Forward+ PBR shading.</summary>
+    public byte[] BuildUnlitMapRgb8(int shift)
+    {
+        int step = 1 << shift;
+        MapTex maptex = _mapTex.FirstOrDefault(m => m.Size == 16 * step)
+            ?? throw new NotSupportedException($"no mixer mip of {16 * step} texels for shift {shift}");
+        int pitch = 512 * step;
+        var map = new byte[pitch * pitch * 3];
+        var scratch = new int[1024];
+        for (int tile = 0; tile < 4096; tile++)
+        {
+            int origin = ((tile >> 6) * 8 * step * pitch) + ((tile & 63) * 8 * step);
+            TileUnlitRgb8(shift, maptex, map, origin, pitch, tile, scratch);
+        }
+
+        return map;
+    }
+
+    private void TileUnlitRgb8(int shift, MapTex maptex, byte[] dstRgb, int origin, int pitch, int tile, int[] scratch)
+    {
+        unchecked
+        {
+            int step = 1 << shift;
+            int size = maptex.Size;
+            int @base = 0;
+            int back = size - step;
+            int rowsize = size * step;
+            if ((tile & 1) != 0) @base = step * 8;
+            if ((tile & 0x40) != 0) @base += rowsize * 8;
+            MixerSlot slot = _slots[tile];
+            int outRow = origin;
+            for (int y = 0; y < 8; y++)
+            {
+                int offset = rowsize * y;
+                int @out = outRow;
+                for (int x = 0; x < 8; x++)
+                {
+                    int texel = (step * x) + offset + @base;
+                    int src = texel;
+                    int p = 0;
+                    for (int i = 0; i < step; i++)
+                    {
+                        for (int j = 0; j < step; j++)
+                        {
+                            scratch[p + j] = (int)maptex.Palette[maptex.Data[src + j]];
+                        }
+                        src += size;
+                        p += step;
+                    }
+
+                    int alpha = (y * 9) + x;
+                    for (int l = 0; l < slot.Count; l++)
+                    {
+                        int t = slot.Textures[l];
+                        int pal = t << 8;
+                        sbyte[] al = slot.Alphas;
+                        int a = al[alpha] << 24;
+                        int ax = (al[alpha + 1] << 24) - a;
+                        int a9 = al[alpha + 9] << 24;
+                        int axy = ((al[alpha + 10] << 24) - a9) - ax;
+                        int ay = a9 - a;
+                        ax >>= shift;
+                        ay >>= shift;
+                        axy >>= shift * 2;
+                        int tsrc = (maptex.TexSize * t) + texel;
+                        int tp = 0;
+                        for (int i = step; i != 0; i--)
+                        {
+                            int aa = a;
+                            a += ay;
+                            int j = step;
+                            while (j != 0)
+                            {
+                                int c = (int)((uint)(aa & unchecked((int)0xff000000)) + maptex.Palette[pal + maptex.Data[tsrc]]);
+                                int d = c - scratch[tp];
+                                if (d > 0)
+                                {
+                                    bool rowEnded = false;
+                                    while (true)
+                                    {
+                                        bool skip = false;
+                                        while (d < 0x20000000)
+                                        {
+                                            if (d < 0)
+                                            {
+                                                skip = true;
+                                                break;
+                                            }
+                                            int f = d >> 26;
+                                            scratch[tp] = ((((scratch[tp] & 0xf8f8ff) * (7 - f)) + ((c & 0xf8f8ff) * f)) >> 3) + (int)((uint)c & 0xff000000);
+                                            tp++;
+                                            tsrc++;
+                                            aa += ax;
+                                            if (--j == 0) { rowEnded = true; break; }
+                                            c = (int)((uint)(aa & unchecked((int)0xff000000)) + maptex.Palette[pal + maptex.Data[tsrc]]);
+                                            d = c - scratch[tp];
+                                        }
+                                        if (skip || rowEnded) break;
+                                        scratch[tp] = c;
+                                        tp++;
+                                        tsrc++;
+                                        aa += ax;
+                                        if (--j == 0) { rowEnded = true; break; }
+                                        c = (int)((uint)(aa & unchecked((int)0xff000000)) + maptex.Palette[pal + maptex.Data[tsrc]]);
+                                        d = c - scratch[tp];
+                                    }
+                                    if (rowEnded) break;
+                                }
+                                tp++;
+                                tsrc++;
+                                aa += ax;
+                                j--;
+                            }
+                            ax += axy;
+                            tsrc += back;
+                        }
+                        alpha += 81;
+                    }
+
+                    int o = @out;
+                    int q = 0;
+                    for (int i = 0; i < step; i++)
+                    {
+                        for (int j = 0; j < step; j++)
+                        {
+                            uint texelColour = (uint)scratch[q++];
+                            int idx = (o + j) * 3;
+                            dstRgb[idx] = (byte)(texelColour & 0xff);
+                            dstRgb[idx + 1] = (byte)((texelColour >> 8) & 0xff);
+                            dstRgb[idx + 2] = (byte)((texelColour >> 16) & 0xff);
+                        }
+                        o += pitch;
+                    }
+                    @out += step;
+                }
+                outRow += pitch * step;
+            }
+        }
+    }
+
     /// <summary>CHeightField::Unknown47eff0 for a whole tile (x0 = y0 = 0, x1 = y1 = 8) with no shadow cell.</summary>
     private void Tile(int shift, MapTex maptex, ushort[] dst, int origin, int pitch, int tile, int[] scratch)
     {

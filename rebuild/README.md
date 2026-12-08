@@ -1,7 +1,7 @@
 # Onslaught Rebuild
 
-Status: active proof of concept — the Parity core and the Host; the earlier fixed-point rebuild is reference only
-Last updated: 2026-12-07 (replaced npm shortcuts with `tools/check.py` and updated `onslaught-toolkit` links)
+Status: active — Godot 4.8 Forward+ rebuild and remaster lane (Parity core + Host); the earlier fixed-point rebuild is archived
+Last updated: 2026-12-08 (thawed: Forward+ PBR/volumetric/water remaster renderer and 1-frame F1 Classic/Remastered toggle)
 Summary: how to build, test and run the Godot/C# rebuild of *Battle Engine Aquila*: its floating-point parity core and the Godot host, and where the earlier fixed-point rebuild, the evidence and the contracts are kept.
 
 The rebuild's goal is startup to exit 1:1 with retail, with level 100 playable to completion. What is measured, and the
@@ -198,6 +198,8 @@ The remaining switches of the whole-game mode (`HOST_LIVE=flow`) and the level-1
 
 | Variable | Effect |
 | --- | --- |
+| `HOST_WIDTH`, `HOST_HEIGHT` | overrides the Host viewport resolution (defaults to 1280×720; minimum 320×240) |
+| `HALO_REMASTER=1\|0` | selects the initial renderer mode (Remastered Forward+ PBR/volumetric/water vs Classic 2003 unshaded); press `F1` in-game to toggle between Classic and Remastered in one frame |
 | `HOST_DRAW=0` | does not draw, so a tape runs as fast as it can; requires `HOST_TAPE`, and cannot be combined with `HOST_CAPTURE` |
 | `HOST_END_PRESENT=<n>` | stops the run at Present `n` (in the level-100 mode, at least the starting `HOST_PRESENT`) |
 | `HOST_FLOW_STRAIGHT=1` | runs the whole game straight through on one thread and writes the reference trace the stepped run must equal; requires `HOST_TAPE`, `HOST_END_PRESENT` and `HOST_TRACE` |

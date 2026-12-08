@@ -177,20 +177,20 @@ public sealed partial class HudView : Node2D
             view._sprites.Add((a, 98.0f, 0.0f, 0xffffef1fu, view._objective));
         }
 
-        view.Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha };
+        view.Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.PremultAlpha);
         view.TextureFilter = TextureFilterEnum.Linear;
 
         // The bar lines are drawn additively (HUD.SetAdditive), the objective markers alpha-blended (SetAlphaBlend).
         var bars = new HudSprites(view._sprites.Where(sp => sp.Tex == view._barLine).ToList())
         {
             Name = "Bars",
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Add },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Add),
             TextureFilter = TextureFilterEnum.Linear,
         };
         var marks = new HudSprites(view._sprites.Where(sp => sp.Tex != view._barLine).ToList())
         {
             Name = "Objectives",
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Mix),
             TextureFilter = TextureFilterEnum.Linear,
         };
         view.AddChild(bars);
@@ -209,7 +209,7 @@ public sealed partial class HudView : Node2D
             ])
             {
                 Name = "Crosshair",
-                Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+                Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Mix),
                 TextureFilter = TextureFilterEnum.Linear,
             });
         }
@@ -220,7 +220,7 @@ public sealed partial class HudView : Node2D
             var node = new HudQuads(list)
             {
                 Name = name,
-                Material = new CanvasItemMaterial { BlendMode = blend },
+                Material = HostSharedResources.CanvasMaterial(blend),
                 TextureFilter = TextureFilterEnum.Linear,
             };
             view.AddChild(node);

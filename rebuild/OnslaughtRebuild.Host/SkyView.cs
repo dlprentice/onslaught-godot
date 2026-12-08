@@ -33,19 +33,44 @@ public static class SkyView
     private const string Shader = """
         shader_type spatial;
         render_mode unshaded, cull_disabled, fog_disabled;
-        // Retail blends in gamma space, and this host's output is not converted from linear (the Compatibility
-        // renderer here: a constant 0.5 put through the sRGB-to-linear curve read back as 54, i.e. 0.212), so ALBEDO
-        // takes the gamma-space colour as it is.
-        vec3 to_linear(vec3 c) { return c; }
+        vec3 to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
         uniform sampler2D face : filter_linear_mipmap, repeat_disable;
         void fragment() { ALBEDO = to_linear(texture(face, UV).rgb); }
         """;
 
+    private const string RemasterShader = """
+        shader_type spatial;
+        render_mode unshaded, cull_disabled, fog_disabled;
+        vec3 srgb_to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
+        uniform sampler2D face : filter_linear_mipmap, repeat_disable;
+        void fragment() {
+            vec3 s = texture(face, UV).rgb;
+            vec3 lin = srgb_to_linear(s);
+            // Boost only the bright solar disc & hot halo into HDR so ACES + Glow catch the authentic retail sun.
+            float luma = dot(s, vec3(0.30, 0.55, 0.15));
+            float sun_hdr = smoothstep(0.84, 0.99, luma);
+            ALBEDO = lin * (1.05 + sun_hdr * 2.1);
+        }
+        """;
+
     /// <summary>The cube at the camera's position (retail's world matrix for it).</summary>
-    public static Node3D Build(int number, TextureLibrary textures, FVector cameraPos)
+    public static Node3D Build(int number, TextureLibrary textures, FVector cameraPos, HaloRemaster? remaster = null)
     {
         var root = new Node3D { Name = "Sky", Position = Host.ToGodot(cameraPos) };
         var shader = new Shader { Code = Shader };
+        var rshader = remaster is not null ? new Shader { Code = RemasterShader } : null;
+        remaster?.OwnResource(shader);
+        if (rshader is not null) remaster?.OwnResource(rshader);
         for (int f = 0; f < 5; f++)
         {
             string name = $@"cubes\cube{number:00}_{Faces[f]}.tga";
@@ -67,7 +92,23 @@ public static class SkyView
             V(b + 2);
             var material = new ShaderMaterial { Shader = shader };
             material.SetShaderParameter("face", texture);
-            root.AddChild(new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = material, Name = Faces[f] });
+            var node = new MeshInstance3D
+            {
+                Mesh = st.Commit(),
+                MaterialOverride = material,
+                CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+                Name = Faces[f],
+            };
+            if (remaster is not null && rshader is not null)
+            {
+                var rmat = new ShaderMaterial { Shader = rshader };
+                rmat.SetShaderParameter("face", texture);
+                remaster.OwnResource(material);
+                remaster.OwnResource(rmat);
+                remaster.RegisterOverride(node, material, rmat);
+            }
+
+            root.AddChild(node);
         }
 
         return root;

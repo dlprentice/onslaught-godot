@@ -537,6 +537,8 @@ public partial class Host
         _targetBox = null;
         _liveMeshView?.Dispose();
         _liveMeshView = null;
+        _remaster?.Dispose();
+        _remaster = null;
         _liveWater?.Dispose();
         _liveSurf?.Dispose();
         _liveTerrain?.Dispose();

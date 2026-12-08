@@ -18,10 +18,22 @@ namespace OnslaughtRebuild.Host;
 /// pose (frame 0, as CMeshPose::Build builds it with no subject); one Godot mesh per retail mesh, placed per thing.
 /// Further texture layers, blend modes, texture animation, skinning and the motion controllers' poses come later.
 /// </summary>
-public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture map) : IDisposable
+public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture map, HaloRemaster? remaster = null) : IDisposable
 {
     private readonly Dictionary<(MeshData, bool), ArrayMesh?> _built = [];
+    private readonly Dictionary<(MeshData, int), ArrayMesh?> _builtParts = [];
+    private readonly Dictionary<(ImageTexture? Albedo, bool Tree), ShaderMaterial> _classicMaterialPool = [];
+    private readonly Dictionary<(ImageTexture? Albedo, bool Tree), ShaderMaterial> _remasterMaterialPool = [];
+    private readonly Dictionary<ulong, ShaderMaterial> _targetBoxMaterialPool = [];
+    private readonly Dictionary<ArrayMesh, ImageTexture?[]> _surfaceAlbedos = new(ReferenceEqualityComparer.Instance);
+    private readonly bool _textureOnly = System.Environment.GetEnvironmentVariable("HOST_TEXTURE_ONLY") == "1";
+    private readonly bool _litOnly = System.Environment.GetEnvironmentVariable("HOST_DEBUG") == "lit";
+    private readonly int _debugView = System.Environment.GetEnvironmentVariable("HOST_DEBUG") switch { "normal" => 1, "colour" => 2, "grey" => 3, _ => 0 };
+    private readonly bool _flipSun = System.Environment.GetEnvironmentVariable("HOST_FLIP_SUN") == "1";
     private bool _disposed;
+
+    public int UniqueClassicMaterials => _classicMaterialPool.Count;
+    public int UniqueRemasterMaterials => _remasterMaterialPool.Count;
 
     /// <summary>
     /// CState's default render state: the vertex colour is the material's diffuse and ambient (D3DMCS_COLOR1). D3D lights
@@ -33,12 +45,13 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
     private const string Shader = """
         shader_type spatial;
         render_mode unshaded, cull_disabled, fog_disabled;
-        // Retail blends in gamma space, and this host's output is not converted from linear (the Compatibility
-        // renderer here: a constant 0.5 put through the sRGB-to-linear curve read back as 54, i.e. 0.212), so ALBEDO
-        // takes the gamma-space colour as it is.
-        vec3 to_linear(vec3 c) { return c; }
-        // D3D's EXP table fog (FOGTABLEMODE 1, the level's colour and density) blended in gamma space as retail does,
-        // on the view depth; Godot's own fog would blend in linear space.
+        vec3 to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
+        // D3D's EXP table fog (FOGTABLEMODE 1, the level's colour and density) blended in gamma space as retail does.
         uniform vec3 fog_colour;
         uniform float fog_density;
         vec3 fogged(vec3 c, float depth) { return mix(fog_colour, c, clamp(exp(-fog_density * depth), 0.0, 1.0)); }
@@ -71,10 +84,96 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
         }
         """;
 
-    private Shader? _shader;
-    private bool _loggedSun;
+    private const string RemasterShader = """
+        shader_type spatial;
+        render_mode cull_disabled;
+        vec3 srgb_to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
+        uniform sampler2D albedo : filter_linear_mipmap_anisotropic, repeat_enable;
+        uniform bool textured;
+        uniform bool is_tree;
+        varying vec3 world_normal;
+        void vertex() {
+            world_normal = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+        }
+        void fragment() {
+            vec4 t = textured ? texture(albedo, UV) : vec4(1.0);
+            ALPHA = t.a * COLOR.a;
+            ALPHA_SCISSOR_THRESHOLD = 0.45;
+            vec3 base_srgb = clamp(t.rgb * COLOR.rgb, 0.0, 1.0);
+            vec3 base_lin = srgb_to_linear(base_srgb);
 
-    private readonly Dictionary<(MeshData, int), ArrayMesh?> _builtParts = [];
+            if (is_tree) {
+                ALBEDO = base_lin;
+                METALLIC = 0.0;
+                ROUGHNESS = 0.88;
+                SPECULAR = 0.20;
+                BACKLIGHT = base_lin * 0.16;
+            } else {
+                // Subtle micro-bump from retail texture panel/rivet luminance via screen-space cotangent frame.
+                if (textured) {
+                    vec2 tex_step = 1.0 / max(vec2(textureSize(albedo, 0)), vec2(64.0));
+                    float hL = dot(texture(albedo, UV - vec2(tex_step.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+                    float hR = dot(texture(albedo, UV + vec2(tex_step.x, 0.0)).rgb, vec3(0.299, 0.587, 0.114));
+                    float hD = dot(texture(albedo, UV - vec2(0.0, tex_step.y)).rgb, vec3(0.299, 0.587, 0.114));
+                    float hU = dot(texture(albedo, UV + vec2(0.0, tex_step.y)).rgb, vec3(0.299, 0.587, 0.114));
+                    vec3 dp1 = dFdx(VERTEX);
+                    vec3 dp2 = dFdy(VERTEX);
+                    vec2 duv1 = dFdx(UV);
+                    vec2 duv2 = dFdy(UV);
+                    vec3 dp2perp = cross(dp2, NORMAL);
+                    vec3 dp1perp = cross(NORMAL, dp1);
+                    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+                    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+                    float invmax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-6);
+                    float dist_fade = 1.0 - smoothstep(30.0, 140.0, length(VERTEX));
+                    float bump_strength = 0.22 * dist_fade;
+                    vec3 n_pert = NORMAL - (T * invmax) * ((hR - hL) * bump_strength) - (B * invmax) * ((hU - hD) * bump_strength);
+                    if (length(n_pert) > 0.001) {
+                        NORMAL = normalize(n_pert);
+                    }
+                }
+
+                float luma = dot(base_srgb, vec3(0.299, 0.587, 0.114));
+                float max_c = max(max(base_srgb.r, base_srgb.g), base_srgb.b);
+                float min_c = min(min(base_srgb.r, base_srgb.g), base_srgb.b);
+                float chroma = max_c - min_c;
+
+                // Painted military Forseti alloy: keep cobalt-blue diffuse albedo rich and readable on backlit
+                // shadow faces while catching golden-hour rim reflections via satin metallic + subtle clearcoat.
+                ALBEDO = base_lin;
+                METALLIC = clamp(0.10 + chroma * 0.16 + smoothstep(0.50, 0.84, luma) * 0.10, 0.08, 0.26);
+                ROUGHNESS = clamp(0.54 - chroma * 0.16 - luma * 0.10, 0.30, 0.70);
+                SPECULAR = 0.56;
+                CLEARCOAT = clamp(0.14 + chroma * 0.32, 0.06, 0.34);
+                CLEARCOAT_ROUGHNESS = 0.26;
+
+                // Subtle arctic hemisphere sky + snow-bounce GI floor (well below bloom threshold) so backlit
+                // shadow sides keep crisp painted panel/armor legibility without washing out sunlit contrast.
+                float up_factor = clamp(world_normal.y * 0.5 + 0.5, 0.0, 1.0);
+                vec3 bounce_tint = mix(vec3(0.050, 0.068, 0.100), vec3(0.025, 0.040, 0.068), up_factor);
+                vec3 gi_fill = base_lin * bounce_tint;
+
+                // Subtle HDR emissive glow on authentic warm reactor cores & bright energy strips only.
+                float warm_glow = smoothstep(0.76, 0.96, base_srgb.r)
+                    * smoothstep(0.48, 0.86, base_srgb.g)
+                    * smoothstep(0.20, 0.46, base_srgb.r - base_srgb.b);
+                float cool_glow = smoothstep(0.88, 0.99, base_srgb.b)
+                    * smoothstep(0.76, 0.96, base_srgb.g)
+                    * smoothstep(0.22, 0.48, base_srgb.b - base_srgb.r);
+                float emissive_mask = max(warm_glow * 2.6, cool_glow * 0.95);
+                EMISSION = gi_fill + base_lin * emissive_mask;
+            }
+        }
+        """;
+
+    private Shader? _shader;
+    private Shader? _remasterShader;
+    private bool _loggedSun;
 
     /// <summary>
     /// A retained view of one level. Update only after the parity core has rendered its Present: the view consumes its
@@ -212,7 +311,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
 
                         if (partMesh is not null)
                         {
-                            var node = new MeshInstance3D { Mesh = partMesh, Name = part.Name };
+                            var node = new MeshInstance3D { Mesh = partMesh, Name = part.Name, CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided };
                             entry.Root.AddChild(node);
                             entry.Parts.Add(part.PartNumber, node);
                         }
@@ -228,7 +327,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
 
                     if (whole is not null)
                     {
-                        entry.Root.AddChild(new MeshInstance3D { Mesh = whole });
+                        entry.Root.AddChild(new MeshInstance3D { Mesh = whole, CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided });
                     }
 
                     if (thing is not OnslaughtRebuild.Parity.Things.Tree && !_warnedMissingPose)
@@ -346,7 +445,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
 
                 if (partMesh is not null)
                 {
-                    root.AddChild(new MeshInstance3D { Mesh = partMesh, Name = part.Name, Transform = Place(t.Pos, t.Ori) });
+                    root.AddChild(new MeshInstance3D { Mesh = partMesh, Name = part.Name, Transform = Place(t.Pos, t.Ori), CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided });
                 }
             }
 
@@ -370,7 +469,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
             return null;
         }
 
-        return new MeshInstance3D { Mesh = built, Name = mesh.HeaderName, Transform = Place(thing.Pos, thing.GetOrientation()) };
+        return new MeshInstance3D { Mesh = built, Name = mesh.HeaderName, Transform = Place(thing.Pos, thing.GetOrientation()), CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided };
     }
 
     /// <summary>
@@ -431,6 +530,169 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
         static FVector ToRetail(Vector3 g) => new(g.X, -g.Z, -g.Y);
         Vector3 Column(Vector3 axis) => Host.ToGodot(ori.Transform(ToRetail(axis)));
         return new Transform3D(new Basis(Column(Vector3.Right), Column(Vector3.Up), Column(Vector3.Back)), Host.ToGodot(pos));
+    }
+
+    /// <summary>
+    /// Pre-warms pooled classic and remastered mesh materials for every loaded mesh texture in the level (including LOD
+    /// chains) so live spawns, explosions, and LOD switches allocate zero new ShaderMaterials mid-combat.
+    /// Read-only over static mesh texture slots; touches no simulation state.
+    /// </summary>
+    public void PrewarmMaterials(LevelSession session)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var seen = new HashSet<(MeshData, bool)>();
+        foreach (Thing thing in session.Context.World.Things.ToList())
+        {
+            if (thing.RenderThing?.MeshOrNull is not { } rootMesh)
+            {
+                continue;
+            }
+
+            bool isTree = thing is OnslaughtRebuild.Parity.Things.Tree;
+            for (MeshData? m = rootMesh; m is not null; m = m.NextInChain)
+            {
+                if (!seen.Add((m, isTree)))
+                {
+                    continue;
+                }
+
+                // Always prewarm untextured fallback + every texture referenced by this mesh.
+                GetOrCreateMaterials(null, isTree);
+                foreach (var slot in m.Textures)
+                {
+                    if (!string.IsNullOrEmpty(slot.TextureName))
+                    {
+                        ImageTexture? img = textures.Get(slot.TextureName);
+                        GetOrCreateMaterials(img, isTree);
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns pooled unshaded TargetBox materials for each surface of <paramref name="built"/>, using the HUD box's
+    /// fixed lighting and zero fog without calling Duplicate() or depending on the active Remaster material.
+    /// </summary>
+    internal ShaderMaterial[] GetTargetBoxMaterials(ArrayMesh built)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        int count = built.GetSurfaceCount();
+        var result = new ShaderMaterial[count];
+        _surfaceAlbedos.TryGetValue(built, out ImageTexture?[]? albedos);
+        for (int i = 0; i < count; i++)
+        {
+            ImageTexture? image = albedos is not null && i < albedos.Length ? albedos[i] : null;
+            result[i] = GetOrCreateTargetBoxMaterial(image);
+        }
+
+        return result;
+    }
+
+    private ShaderMaterial GetOrCreateTargetBoxMaterial(ImageTexture? image)
+    {
+        ulong key = image is not null ? image.GetInstanceId() : 0UL;
+        if (_targetBoxMaterialPool.TryGetValue(key, out ShaderMaterial? cached))
+        {
+            return cached;
+        }
+
+        _shader ??= new Shader { Code = Shader };
+        var mat = new ShaderMaterial { Shader = _shader };
+        mat.SetShaderParameter("textured", image is not null);
+        mat.SetShaderParameter("texture_only", false);
+        mat.SetShaderParameter("lit_only", false);
+        mat.SetShaderParameter("debug_view", 0);
+        if (image is not null)
+        {
+            mat.SetShaderParameter("albedo", image);
+        }
+
+        mat.SetShaderParameter("ambient", new Vector3(0x60, 0x60, 0x60) / 255.0f);
+        mat.SetShaderParameter("sun", new Vector3(40, 40, 40) / 255.0f);
+        mat.SetShaderParameter("anti_sun", Vector3.Zero);
+        mat.SetShaderParameter("sun_dir", Host.ToGodot(new FVector(1.0f, 1.0f, -1.0f)).Normalized());
+        mat.SetShaderParameter("fog_colour", Vector3.Zero);
+        mat.SetShaderParameter("fog_density", 0.0f);
+        _targetBoxMaterialPool[key] = mat;
+        return mat;
+    }
+
+    private (ShaderMaterial Classic, ShaderMaterial? Remaster) GetOrCreateMaterials(ImageTexture? image, bool tree)
+    {
+        (ImageTexture?, bool) key = (image, tree);
+        if (!_classicMaterialPool.TryGetValue(key, out ShaderMaterial? material))
+        {
+            _shader ??= new Shader { Code = Shader };
+            static Vector3 Bytes(uint c, float scale) => new Vector3((c >> 16) & 255, (c >> 8) & 255, c & 255) * scale;
+            (float sx, float sy, float sz) = map.SunPos;
+            Vector3 sunDir = Host.ToGodot(new FVector(-sx, -sy, -sz)).Normalized();
+            if (_flipSun)
+            {
+                sunDir = -sunDir;
+            }
+            if (!_loggedSun)
+            {
+                _loggedSun = true;
+                GD.Print($"HOST: sun pos ({sx}, {sy}, {sz}), light direction (Godot) {sunDir}; ambient {map.Ambient:x8} sun {map.Sun:x8} anti {map.AntiSun:x8}");
+            }
+
+            material = new ShaderMaterial { Shader = _shader };
+            material.SetShaderParameter("textured", image is not null);
+            material.SetShaderParameter("texture_only", _textureOnly);
+            material.SetShaderParameter("lit_only", _litOnly);
+            material.SetShaderParameter("debug_view", _debugView);
+            if (image is not null)
+            {
+                material.SetShaderParameter("albedo", image);
+            }
+
+            if (tree)
+            {
+                static float Channel(uint c, int shift) => ((c >> shift) & 255) / 256.0f;
+                uint amb = map.Ambient;
+                uint sunColour = map.Sun;
+                float sr = Channel(sunColour, 16) * 0.25f;
+                float sb = Channel(sunColour, 0) * 0.25f;
+                float red = (Channel(amb, 16) * 0.75f) + sr;
+                float green = (Channel(amb, 8) * 0.75f) + sb;
+                float blue = (Channel(amb, 0) * 0.75f) + sb;
+                uint ambient = ((uint)(int)(red * 255.0f) << 16) | ((uint)(int)(green * 255.0f) << 8) | (uint)(int)(blue * 255.0f);
+                material.SetShaderParameter("ambient", Bytes(ambient, 1 / 255f));
+                material.SetShaderParameter("sun", Bytes(sunColour, 1 / 256f) * 0.1f);
+                material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
+                material.SetShaderParameter("sun_dir", Host.ToGodot(new FVector(0, 0, 1.0f)).Normalized());
+            }
+            else
+            {
+                material.SetShaderParameter("ambient", Bytes(map.Ambient, 1 / 255f));
+                material.SetShaderParameter("sun", Bytes(map.Sun, 1 / 256f));
+                material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
+                material.SetShaderParameter("sun_dir", sunDir);
+            }
+
+            material.SetShaderParameter("fog_colour", Bytes(map.Fog, 1 / 255f));
+            material.SetShaderParameter("fog_density", map.FogDensity);
+            _classicMaterialPool[key] = material;
+        }
+
+        ShaderMaterial? rmat = null;
+        if (remaster is not null && !_remasterMaterialPool.TryGetValue(key, out rmat))
+        {
+            _remasterShader ??= new Shader { Code = RemasterShader };
+            rmat = new ShaderMaterial { Shader = _remasterShader };
+            rmat.SetShaderParameter("textured", image is not null);
+            rmat.SetShaderParameter("is_tree", tree);
+            if (image is not null)
+            {
+                rmat.SetShaderParameter("albedo", image);
+            }
+
+            _remasterMaterialPool[key] = rmat;
+            remaster.RegisterMaterialPair(material, rmat);
+        }
+
+        return (material, rmat);
     }
 
     private ArrayMesh? BuildMesh(MeshData mesh, int onlyPart = -1, bool tree = false)
@@ -508,19 +770,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
             }
 
             var result = new ArrayMesh();
-            _shader ??= new Shader { Code = Shader };
-            static Vector3 Bytes(uint c, float scale) => new Vector3((c >> 16) & 255, (c >> 8) & 255, c & 255) * scale;
-            (float sx, float sy, float sz) = map.SunPos;
-            Vector3 sunDir = Host.ToGodot(new FVector(-sx, -sy, -sz)).Normalized();
-            if (System.Environment.GetEnvironmentVariable("HOST_FLIP_SUN") == "1")
-            {
-                sunDir = -sunDir; // diagnostic: the opposite light direction
-            }
-            if (!_loggedSun)
-            {
-                _loggedSun = true;
-                GD.Print($"HOST: sun pos ({sx}, {sy}, {sz}), light direction (Godot) {sunDir}; ambient {map.Ambient:x8} sun {map.Sun:x8} anti {map.AntiSun:x8}");
-            }
+            var surfaceAlbedos = new List<ImageTexture?>(surfaces.Count);
             foreach ((string texture, SurfaceTool st) in surfaces)
             {
                 using Godot.Collections.Array arrays = st.CommitToArrays();
@@ -531,47 +781,14 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
 
                 result.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
                 ImageTexture? image = texture.Length > 0 ? textures.Get(texture) : null;
-                var material = new ShaderMaterial { Shader = _shader };
-                material.SetShaderParameter("textured", image is not null);
-                // HOST_TEXTURE_ONLY=1 (diagnostic): the texture alone, unlit.
-                material.SetShaderParameter("texture_only", System.Environment.GetEnvironmentVariable("HOST_TEXTURE_ONLY") == "1");
-                // HOST_DEBUG=lit (diagnostic): the vertex lighting alone.
-                material.SetShaderParameter("lit_only", System.Environment.GetEnvironmentVariable("HOST_DEBUG") == "lit");
-                material.SetShaderParameter("debug_view", System.Environment.GetEnvironmentVariable("HOST_DEBUG") switch { "normal" => 1, "colour" => 2, "grey" => 3, _ => 0 });
-                if (image is not null)
+                surfaceAlbedos.Add(image);
+                (ShaderMaterial material, ShaderMaterial? rmat) = GetOrCreateMaterials(image, tree);
+                int surfIdx = result.GetSurfaceCount() - 1;
+                result.SurfaceSetMaterial(surfIdx, material);
+                if (remaster is not null && rmat is not null)
                 {
-                    material.SetShaderParameter("albedo", image);
+                    remaster.RegisterSurface(result, surfIdx, material, rmat);
                 }
-
-                if (tree)
-                {
-                    // CRTTree::Render's own lights (RTTree.cpp 004dd960): the sun straight down at a tenth, the anti-sun
-                    // straight up at full strength, and an ambient of three quarters the map's plus a quarter of the sun's
-                    // (green takes the sun's blue quarter, as retail does), each channel byte / 256, packed through * 255.
-                    static float Channel(uint c, int shift) => ((c >> shift) & 255) / 256.0f;
-                    uint amb = map.Ambient;
-                    uint sunColour = map.Sun;
-                    float sr = Channel(sunColour, 16) * 0.25f;
-                    float sb = Channel(sunColour, 0) * 0.25f;
-                    float red = (Channel(amb, 16) * 0.75f) + sr;
-                    float green = (Channel(amb, 8) * 0.75f) + sb;
-                    float blue = (Channel(amb, 0) * 0.75f) + sb;
-                    uint ambient = ((uint)(int)(red * 255.0f) << 16) | ((uint)(int)(green * 255.0f) << 8) | (uint)(int)(blue * 255.0f);
-                    material.SetShaderParameter("ambient", Bytes(ambient, 1 / 255f));
-                    material.SetShaderParameter("sun", Bytes(sunColour, 1 / 256f) * 0.1f);
-                    material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
-                    material.SetShaderParameter("sun_dir", Host.ToGodot(new FVector(0, 0, 1.0f)).Normalized());
-                }
-                else
-                {
-                    material.SetShaderParameter("ambient", Bytes(map.Ambient, 1 / 255f));
-                    material.SetShaderParameter("sun", Bytes(map.Sun, 1 / 256f));
-                    material.SetShaderParameter("anti_sun", Bytes(map.AntiSun, 1 / 256f));
-                    material.SetShaderParameter("sun_dir", sunDir);
-                }
-                material.SetShaderParameter("fog_colour", Bytes(map.Fog, 1 / 255f));
-                material.SetShaderParameter("fog_density", map.FogDensity);
-                result.SurfaceSetMaterial(result.GetSurfaceCount() - 1, material);
             }
 
             if (result.GetSurfaceCount() == 0)
@@ -580,6 +797,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
                 return null;
             }
 
+            _surfaceAlbedos[result] = [.. surfaceAlbedos];
             return result;
         }
         finally
@@ -609,7 +827,7 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
 
             for (int i = 0; i < mesh.GetSurfaceCount(); i++)
             {
-                mesh.SurfaceGetMaterial(i)?.Dispose();
+                mesh.SurfaceSetMaterial(i, null);
             }
 
             mesh.Dispose();
@@ -619,7 +837,25 @@ public sealed class MeshView(TextureLibrary textures, Landscape.TerrainTexture m
         foreach (ArrayMesh? part in _builtParts.Values) ReleaseMesh(part);
         _built.Clear();
         _builtParts.Clear();
+        _surfaceAlbedos.Clear();
+        foreach (ShaderMaterial mat in _classicMaterialPool.Values)
+        {
+            if (GodotObject.IsInstanceValid(mat)) mat.Dispose();
+        }
+        _classicMaterialPool.Clear();
+        foreach (ShaderMaterial mat in _remasterMaterialPool.Values)
+        {
+            if (GodotObject.IsInstanceValid(mat)) mat.Dispose();
+        }
+        _remasterMaterialPool.Clear();
+        foreach (ShaderMaterial mat in _targetBoxMaterialPool.Values)
+        {
+            if (GodotObject.IsInstanceValid(mat)) mat.Dispose();
+        }
+        _targetBoxMaterialPool.Clear();
         _shader?.Dispose();
         _shader = null;
+        _remasterShader?.Dispose();
+        _remasterShader = null;
     }
 }

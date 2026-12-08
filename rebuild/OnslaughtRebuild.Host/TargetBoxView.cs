@@ -87,7 +87,7 @@ public sealed class TargetBoxView : IDisposable
         uint back = indicator.Side switch { 0 => 0x3fff0000u, 1 => 0x3f0000ffu, 3 => 0x3f00ff00u, _ => 0x3f444444u };
         node.AddChild(new HudScaledSprites([(new Vector2(X, Y), 0.0f, back, white, 1.0f, 1.0f)])
         {
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.Mix },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.Mix),
         });
         node.AddChild(new TextureRect
         {
@@ -95,7 +95,7 @@ public sealed class TargetBoxView : IDisposable
             Position = new Vector2(X - (Size.X / 2), Y - (Size.Y / 2)),
             Size = Size,
             MouseFilter = Control.MouseFilterEnum.Ignore,
-            Material = new CanvasItemMaterial { BlendMode = CanvasItemMaterial.BlendModeEnum.PremultAlpha },
+            Material = HostSharedResources.CanvasMaterial(CanvasItemMaterial.BlendModeEnum.PremultAlpha),
         });
         if (indicator.Health is { } health && white is not null)
         {
@@ -119,24 +119,12 @@ public sealed class TargetBoxView : IDisposable
             new FVector(-cp * sr, sp, cp * cr));
     }
 
-    /// <summary>The mesh's materials with the box's lights in place of the level's, and no fog.</summary>
+    /// <summary>The mesh's pooled unshaded TargetBox materials with the box's fixed lights and no fog.</summary>
     private ShaderMaterial[] Materials(MeshData mesh, ArrayMesh built)
     {
         if (!_materials.TryGetValue(mesh, out ShaderMaterial[]? materials))
         {
-            materials = new ShaderMaterial[built.GetSurfaceCount()];
-            Vector3 light = Host.ToGodot(new FVector(1.0f, 1.0f, -1.0f)).Normalized();
-            for (int i = 0; i < materials.Length; i++)
-            {
-                var material = (ShaderMaterial)built.SurfaceGetMaterial(i).Duplicate();
-                material.SetShaderParameter("ambient", new Vector3(0x60, 0x60, 0x60) / 255.0f);
-                material.SetShaderParameter("sun", new Vector3(40, 40, 40) / 255.0f);
-                material.SetShaderParameter("anti_sun", Vector3.Zero);
-                material.SetShaderParameter("sun_dir", light);
-                material.SetShaderParameter("fog_density", 0.0f);
-                materials[i] = material;
-            }
-
+            materials = _meshes.GetTargetBoxMaterials(built);
             _materials[mesh] = materials;
         }
 
@@ -157,14 +145,7 @@ public sealed class TargetBoxView : IDisposable
             _viewport.Free();
         }
 
-        foreach (ShaderMaterial[] materials in _materials.Values)
-        {
-            foreach (ShaderMaterial material in materials)
-            {
-                material.Dispose();
-            }
-        }
-
+        // Pooled TargetBox materials are owned and disposed by MeshView.
         _materials.Clear();
     }
 }

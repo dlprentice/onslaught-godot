@@ -22,10 +22,16 @@ public static class ParticleView
     private const string Shader = """
         shader_type spatial;
         render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, blend_premul_alpha;
+        vec3 srgb_to_linear(vec3 c) {
+            vec3 cl = clamp(c, 0.0, 1.0);
+            vec3 lo = cl / 12.92;
+            vec3 hi = pow((cl + 0.055) / 1.055, vec3(2.4));
+            return mix(lo, hi, step(vec3(0.04045), cl));
+        }
         uniform sampler2D sprite : filter_linear_mipmap, repeat_disable;
         void fragment() {
             vec4 t = texture(sprite, UV);
-            ALBEDO = t.rgb * COLOR.rgb;
+            ALBEDO = srgb_to_linear(t.rgb * COLOR.rgb);
             ALPHA = t.a * COLOR.a;
         }
         """;
@@ -52,14 +58,38 @@ public static class ParticleView
 
     private static Shader? _shader;
     private static Shader? _frontEndShader;
+    private static readonly Dictionary<(ulong TextureId, int Priority), ShaderMaterial> _worldMaterialPool = [];
 
-    /// <summary>Drops the shared shaders at shutdown, so their wrappers are not finalized after the engine.</summary>
+    /// <summary>Drops the shared shaders and pooled particle materials at shutdown.</summary>
     internal static void ReleaseShared()
     {
+        foreach (ShaderMaterial mat in _worldMaterialPool.Values)
+        {
+            HostSharedResources.UnmarkShared(mat);
+            if (GodotObject.IsInstanceValid(mat))
+            {
+                mat.Dispose();
+            }
+        }
+        _worldMaterialPool.Clear();
         _shader?.Dispose();
         _frontEndShader?.Dispose();
         _shader = null;
         _frontEndShader = null;
+    }
+
+    private static ShaderMaterial GetOrCreateWorldMaterial(Shader shader, ImageTexture image, int priority)
+    {
+        (ulong, int) key = (image.GetInstanceId(), priority);
+        if (_worldMaterialPool.TryGetValue(key, out ShaderMaterial? existing) && GodotObject.IsInstanceValid(existing))
+        {
+            return existing;
+        }
+
+        var mat = HostSharedResources.MarkShared(new ShaderMaterial { Shader = shader, RenderPriority = priority });
+        mat.SetShaderParameter("sprite", image);
+        _worldMaterialPool[key] = mat;
+        return mat;
     }
 
     public static Node3D Build(ParticleManager manager, TextureLibrary textures, FVector campos, FMatrix cori, float eventTime, bool frontEnd = false)
@@ -123,14 +153,20 @@ public static class ParticleView
 
                 var mesh = new ArrayMesh();
                 mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-                var material = new ShaderMaterial { Shader = shader, RenderPriority = Math.Min(priority++, 127) };
-                material.SetShaderParameter("sprite", image);
+                int rp = Math.Min(priority++, 127);
+                ShaderMaterial material;
                 if (frontEnd)
                 {
+                    material = new ShaderMaterial { Shader = shader, RenderPriority = rp };
+                    material.SetShaderParameter("sprite", image);
                     material.SetShaderParameter("eye", Host.ToGodot(campos));
                     material.SetShaderParameter("camera_right", Host.ToGodot(new FVector(cori.Row0.X, cori.Row1.X, cori.Row2.X)));
                     material.SetShaderParameter("camera_forward", Host.ToGodot(new FVector(cori.Row0.Y, cori.Row1.Y, cori.Row2.Y)));
                     material.SetShaderParameter("camera_up", Host.ToGodot(new FVector(-cori.Row0.Z, -cori.Row1.Z, -cori.Row2.Z)));
+                }
+                else
+                {
+                    material = GetOrCreateWorldMaterial(shader, image, rp);
                 }
                 mesh.SurfaceSetMaterial(0, material);
                 var instance = new MeshInstance3D { Mesh = mesh, Name = texture.GamePath };

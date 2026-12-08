@@ -352,6 +352,26 @@ public static class BattleLineView
         }
         """;
 
+    private static Shader? _meshShader;
+    private static ShaderMaterial? _meshMaterial;
+
+    /// <summary>Drops the shared battle-line shader and material at shutdown before finalizers drain.</summary>
+    internal static void ReleaseShared()
+    {
+        HostSharedResources.UnmarkShared(_meshMaterial);
+        HostSharedResources.UnmarkShared(_meshShader);
+        if (_meshMaterial is not null && GodotObject.IsInstanceValid(_meshMaterial))
+        {
+            _meshMaterial.Dispose();
+        }
+        if (_meshShader is not null && GodotObject.IsInstanceValid(_meshShader))
+        {
+            _meshShader.Dispose();
+        }
+        _meshMaterial = null;
+        _meshShader = null;
+    }
+
     public static Node2D Build(BattleLineData data, IReadOnlyList<InfluenceNode> nodes, BattleEngine? be, IEnumerable<Thing> objectives,
         IEnumerable<Thing> squads, float time, TextureLibrary textures, bool messageCurrent)
     {
@@ -359,7 +379,7 @@ public static class BattleLineView
         Texture2D? Tex(string name) => textures.Get(name) ?? textures.Find(name, 0);
         HudQuads Quads(string name, CanvasItemMaterial.BlendModeEnum blend, List<(float, float, int, float, uint, Texture2D?, float)> list)
         {
-            var node = new HudQuads(list) { Name = name, Material = new CanvasItemMaterial { BlendMode = blend }, TextureFilter = CanvasItem.TextureFilterEnum.Linear };
+            var node = new HudQuads(list) { Name = name, Material = HostSharedResources.CanvasMaterial(blend), TextureFilter = CanvasItem.TextureFilterEnum.Linear };
             root.AddChild(node);
             return node;
         }
@@ -396,10 +416,17 @@ public static class BattleLineView
         arrays[(int)Mesh.ArrayType.Index] = data.Indices;
         var mesh = new ArrayMesh();
         mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        var material = new ShaderMaterial { Shader = new Shader { Code = MeshShader } };
-        material.SetShaderParameter("height_tex", data.Height);
-        material.SetShaderParameter("influence_tex", data.Influence);
-        root.AddChild(new MeshInstance2D { Name = "Mesh", Mesh = mesh, Material = material });
+        if (_meshShader is null || !GodotObject.IsInstanceValid(_meshShader))
+        {
+            _meshShader = HostSharedResources.MarkShared(new Shader { Code = MeshShader });
+        }
+        if (_meshMaterial is null || !GodotObject.IsInstanceValid(_meshMaterial))
+        {
+            _meshMaterial = HostSharedResources.MarkShared(new ShaderMaterial { Shader = _meshShader });
+        }
+        _meshMaterial.SetShaderParameter("height_tex", data.Height);
+        _meshMaterial.SetShaderParameter("influence_tex", data.Influence);
+        root.AddChild(new MeshInstance2D { Name = "Mesh", Mesh = mesh, Material = _meshMaterial });
 
         // Update and RenderOverlay: the pulse from the event time's fraction; each point dark, then added in its colour.
         int pulse = X87.Fist(((float)Math.Cos((time - MathF.Floor(time)) * 6.28318530717958f) + 1.0f) * 96.0f);
@@ -434,7 +461,7 @@ public static class BattleLineView
         foreach ((string name, CanvasItemMaterial.BlendModeEnum blend, List<(float, float, int, float, uint, Texture2D?, float)> list) in
             new[] { ("OverlayDark", CanvasItemMaterial.BlendModeEnum.Mix, dark), ("OverlayLit", CanvasItemMaterial.BlendModeEnum.Add, lit) })
         {
-            root.AddChild(new HudPoints(list, 8.0f) { Name = name, Material = new CanvasItemMaterial { BlendMode = blend }, TextureFilter = CanvasItem.TextureFilterEnum.Linear });
+            root.AddChild(new HudPoints(list, 8.0f) { Name = name, Material = HostSharedResources.CanvasMaterial(blend), TextureFilter = CanvasItem.TextureFilterEnum.Linear });
         }
 
         // The battle engine's marker, at its map point, pointing along its last orientation's forward row.
